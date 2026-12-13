@@ -1,5 +1,9 @@
 # 2026-12-13 조사 기록
 
+LS32FG51x 단일 화면에서 DDC 밝기 66 → 67 → 66, 상대 감마 1.00 → 1.05 → 1.00을 실측했다. 감마 중간값 32896 → 33924, 복원 후 768개 값 모두 일치했다. 감마는 물리적 패널 감마가 아닌 Windows 곡선 보정이다.
+
+사용자가 5×3 가로 화면과 기능 5종, PC 모니터 밝기와 감마 전용 페이지를 승인했다. 초기화 기준은 프로그램 실행 시점으로 잡는다. 터치 누락 방지를 위해 누적 횟수 대신 입력 목록을 사용한다.
+
 - Get-PnpDevice -PresentOnly에서 Apple iPad와 관련 USB 항목 2개 모두 OK. AppleMobileDeviceProcess 응답 및 usbmux ListDevices의 USB 연결 1개 확인. 페어링과 Safari 탭은 조회하지 않았다.
 
 - 사용자 제공 이전 결과는 iPad3,4, iOS 10.3.3, 배터리 조회 GetProhibited다. 현재 측정과 구분한다.

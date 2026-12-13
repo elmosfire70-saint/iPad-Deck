@@ -1,0 +1,14 @@
+# 2026-12-13 조사 기록
+
+- Get-PnpDevice -PresentOnly에서 Apple iPad와 관련 USB 항목 2개 모두 OK. AppleMobileDeviceProcess 응답 및 usbmux ListDevices의 USB 연결 1개 확인. 페어링과 Safari 탭은 조회하지 않았다.
+
+- 사용자 제공 이전 결과는 iPad3,4, iOS 10.3.3, 배터리 조회 GetProhibited다. 현재 측정과 구분한다.
+- [iproxy](https://github.com/libimobiledevice/libusbmuxd#iproxy)는 PC에서 기기 쪽으로 연결한다. 이것만으로 Safari가 PC 웹 서버에 접근할 수는 없다.
+- [iOS WebKit Debug Proxy](https://github.com/google/ios-webkit-debug-proxy)는 Windows와 Safari 탭 간 USB 디버깅을 지원한다. 오프라인 탭에 임시 버튼을 표시하고 PC가 누름 횟수를 읽는 방안은 실험 전 가설이다.
+- [Apple 충전 안내](https://support.apple.com/en-gb/102612)에 따르면 켜진 컴퓨터의 USB 포트를 사용할 수 있다. 실제 잔량 증가 여부는 별도 측정한다.
+
+## 사용자 결정과 후속 조사
+
+- 현재 충전되지 않는다는 사용자 관찰에 따라 충전 검증은 보류한다. 로컬 Git과 Markdown으로 관리한다.
+- 사용자가 웹 검사기라는 항목을 찾지 못했다. [Apple 구판 안내](https://developer.apple.com/library/archive/documentation/AppleApplications/Conceptual/Safari_Developer_Guide/GettingStarted/GettingStarted.html)는 iOS 6부터 지원한다고 명시한다. [한국어 설정 사례](https://romantech.net/1224)의 웹 속성 표기가 이 기기에도 쓰이는지는 미확인이다.
+- 검사기를 쓸 수 없다면 iPad 앱이 포트를 열고 PC가 USB로 접속하는 방식을 검토한다. iOS 10 호환 앱의 서명과 설치가 선결 조건이다.

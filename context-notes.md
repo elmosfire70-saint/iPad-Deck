@@ -12,3 +12,8 @@
 - 현재 충전되지 않는다는 사용자 관찰에 따라 충전 검증은 보류한다. 로컬 Git과 Markdown으로 관리한다.
 - 사용자가 웹 검사기라는 항목을 찾지 못했다. [Apple 구판 안내](https://developer.apple.com/library/archive/documentation/AppleApplications/Conceptual/Safari_Developer_Guide/GettingStarted/GettingStarted.html)는 iOS 6부터 지원한다고 명시한다. [한국어 설정 사례](https://romantech.net/1224)의 웹 속성 표기가 이 기기에도 쓰이는지는 미확인이다.
 - 검사기를 쓸 수 없다면 iPad 앱이 포트를 열고 PC가 USB로 접속하는 방식을 검토한다. iOS 10 호환 앱의 서명과 설치가 선결 조건이다.
+
+## 웹 속성 확인
+
+- 사용자가 ‘웹 속성’이 켜져 있다고 확인했다. 비탈옥 Safari 경로를 먼저 검증한다.
+- usbmux ListDevices에서 USB 1대, lockdown GetValue에서 iPad3,4와 10.3.3을 재확인했다. 세션 인증 없이 com.apple.webinspector의 WebKitDeveloperExtrasEnabled를 조회하자 GetProhibited가 반환됐다. 이 응답으로 활성화 여부를 판정할 수 없다. 검사기 서비스 연결과 터치 수신은 미검증이다.

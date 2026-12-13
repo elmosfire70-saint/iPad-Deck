@@ -2,3 +2,5 @@
 __pycache__/
 deck.log
 deck-error.log
+deck-live.log
+deck-live-error.log

@@ -17,3 +17,8 @@
 
 - 사용자가 ‘웹 속성’이 켜져 있다고 확인했다. 비탈옥 Safari 경로를 먼저 검증한다.
 - usbmux ListDevices에서 USB 1대, lockdown GetValue에서 iPad3,4와 10.3.3을 재확인했다. 세션 인증 없이 com.apple.webinspector의 WebKitDeveloperExtrasEnabled를 조회하자 GetProhibited가 반환됐다. 이 응답으로 활성화 여부를 판정할 수 없다. 검사기 서비스 연결과 터치 수신은 미검증이다.
+
+## 검사기 연결 준비
+
+- 사용자가 Safari 빈 탭을 열었고 Matt Pocock 기본 분류 라벨 5개를 선택했다.
+- Windows 호스트에서 ios_webkit_debug_proxy, ideviceinfo, ios 명령을 찾지 못했다. iTunes AMDS64 폴더의 MobileDevice.dll을 Python ctypes로 로드할 때 WinError 5가 발생해 검사기 서비스 요청 전 중단했다. 기기에서 연결을 거부한 것으로 해석하지 않는다.

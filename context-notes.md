@@ -24,3 +24,9 @@
 
 - 사용자가 Safari 빈 탭을 열었고 Matt Pocock 기본 분류 라벨 5개를 선택했다.
 - Windows 호스트에서 ios_webkit_debug_proxy, ideviceinfo, ios 명령을 찾지 못했다. iTunes AMDS64 폴더의 MobileDevice.dll을 Python ctypes로 로드할 때 WinError 5가 발생해 검사기 서비스 요청 전 중단했다. 기기에서 연결을 거부한 것으로 해석하지 않는다.
+
+## USB 실험
+
+- Python 3.11 가상환경과 pymobiledevice3 11.76.0으로 기존 페어링을 사용했다. USB 전용 연결에서 iPad3,4 10.3.3의 com.apple.webinspector가 응답했다. iOS 10의 WIRFinalMessageKey 메시지 안에서 Safari 앱 1개와 페이지 0개를 확인했다.
+- Safari 주소창에서 about:blank로 직접 이동한 뒤 Windows에서 `.\.venv\Scripts\python.exe -u usb_test.py`를 실행한다. 정확히 하나의 빈 페이지가 필요하다. USB TEST 버튼을 세 번 누르면 PC에서 횟수를 출력하고 종료한다. 탭을 닫으면 버튼이 사라진다.
+- Node 모의 DOM에서 중복 삽입 거부, 합성 터치 무시, 카운트 0~3을 확인했다. 실기기 버튼 표시 및 터치 수신은 아직 미확인이다.

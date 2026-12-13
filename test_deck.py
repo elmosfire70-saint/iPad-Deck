@@ -1,14 +1,44 @@
 # 실제 키 입력과 화면 변경 없이 버튼 매핑과 조절 범위를 검사한다.
 import asyncio
 import json
+import plistlib
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import deck
+from usb_test import inspect_page
 from monitor import Monitor, Ramp, curve
 
 
 class DeckTest(unittest.TestCase):
+    def test_out_of_order_pages(self):
+        def frame(**args):
+            return dict(WIRFinalMessageKey=plistlib.dumps(dict(__argument=args)))
+
+        service = AsyncMock()
+        service.recv_plist.side_effect = [
+            frame(WIRApplicationDictionaryKey={
+                'browser': dict(WIRApplicationBundleIdentifierKey='com.apple.mobilesafari'),
+                'tab': dict(WIRHostApplicationIdentifierKey='browser')}),
+            frame(WIRApplicationIdentifierKey='tab', WIRListingKey={
+                '1': dict(WIRURLKey='about:blank', WIRPageIdentifierKey=1)}),
+            frame(WIRApplicationIdentifierKey='browser', WIRListingKey={}),
+        ]
+        ready = AsyncMock()
+        asyncio.run(inspect_page(service, ready))
+        ready.assert_awaited_once()
+        setup = plistlib.loads(service.send_plist.await_args.args[0]['WIRFinalMessageKey'])
+        self.assertEqual(setup['__argument']['WIRApplicationIdentifierKey'], 'tab')
+
+    def test_usb_detection(self):
+        with patch.object(deck, 'status') as status, \
+                patch.object(deck, 'select_device', side_effect=[None, Mock()]) as select, \
+                patch('asyncio.sleep') as sleep:
+            self.assertTrue(asyncio.run(deck.wait_for_usb()))
+        select.assert_awaited_with(connection_type='USB')
+        status.assert_called_once_with('Waiting: USB')
+        sleep.assert_awaited_once_with(0.5)
+
     def test_reconnect(self):
         attempts = [ConnectionResetError(), SystemExit('Open Safari'), None]
 
@@ -18,12 +48,14 @@ class DeckTest(unittest.TestCase):
                 raise failure
             await ready(Mock())
 
-        with patch.object(deck, 'Monitor') as monitor, patch.object(deck, 'status'), \
+        with patch.object(deck, 'wait_for_usb', new=AsyncMock(side_effect=[False, True])) as wait, \
+                patch.object(deck, 'Monitor') as monitor, patch.object(deck, 'status'), \
                 patch.object(deck, 'connect', connect), patch('asyncio.sleep') as sleep, \
                 patch.object(deck, 'run', side_effect=asyncio.CancelledError) as run:
             with self.assertRaises(asyncio.CancelledError):
                 asyncio.run(deck.serve())
-            self.assertEqual(sleep.await_count, 2)
+            self.assertEqual(wait.await_count, 2)
+            self.assertEqual([c.args[0] for c in sleep.await_args_list], [0.5, 2, 0.5])
             run.assert_awaited_once()
             monitor.return_value.close.assert_called_once()
 

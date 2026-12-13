@@ -8,7 +8,8 @@ from pathlib import Path
 import win32api
 import win32con
 import win32event
-from pymobiledevice3.exceptions import PyMobileDevice3Exception
+from pymobiledevice3.exceptions import ConnectionTerminatedError, NoDeviceConnectedError, PyMobileDevice3Exception
+from pymobiledevice3.usbmux import select_device
 
 from monitor import Monitor
 from usb_test import connect
@@ -68,7 +69,7 @@ def dispatch(event, buttons, monitor):
     raise ValueError('잘못된 입력')
 
 
-async def run(evaluate, monitor, values):
+async def run(evaluate, monitor, values, opening, detected):
     pages = json.loads((ROOT / 'buttons.json').read_text(encoding='utf-8'))
     buttons = []
     for entries in pages.values():
@@ -83,7 +84,9 @@ async def run(evaluate, monitor, values):
     args = json.dumps([pages, settings], ensure_ascii=False)
     if await evaluate(1, js + '.apply(null,' + args + ')') is not True:
         raise SystemExit('Reload about:blank')
-    status('USB connected')
+    opening.reschedule(None)
+    elapsed = asyncio.get_running_loop().time() - detected
+    status(f'USB connected ({elapsed:.2f}s)')
     seq, feedback = 2, []
     while True:
         expr = "location.href==='about:blank' && window.deckPoll(" + json.dumps(feedback) + ")"
@@ -106,32 +109,57 @@ async def run(evaluate, monitor, values):
 
 
 def status(message):
-    line = f'{datetime.now():%Y-%m-%d %H:%M:%S} {message}'
+    line = f'{datetime.now().isoformat(" ", timespec="milliseconds")} {message}'
     (ROOT / 'deck-status.log').write_text(line, encoding='utf-8')
     print(line, flush=True)
+
+
+async def wait_for_usb():
+    # Windows에서는 이미 연결된 장치의 Listen 알림이 늦게 도착할 수 있다.
+    absent = False
+    while not await asyncio.wait_for(select_device(connection_type='USB'), 2):
+        if not absent:
+            status('Waiting: USB')
+        absent = True
+        await asyncio.sleep(0.5)
+    return absent
 
 
 async def serve():
     monitor = Monitor()
     values = monitor.start.copy()
     previous = None
+    detected = None
+    clock = asyncio.get_running_loop().time
     try:
         while True:
+            opening = None
             try:
-                async with asyncio.timeout(20) as opening:
+                if detected is None:
+                    newly_attached = await wait_for_usb()
+                    detected = clock()
+                    previous = None
+                    status('USB detected')
+                    if newly_attached:
+                        # 케이블을 꽂은 직후 Apple 서비스가 준비될 시간을 준다.
+                        await asyncio.sleep(2)
+                async with asyncio.timeout(6) as opening:
                     async def ready(evaluate):
                         nonlocal previous
-                        opening.reschedule(None)
                         previous = None
-                        await run(evaluate, monitor, values)
+                        await run(evaluate, monitor, values, opening, detected)
 
                     await connect(ready)
             except (OSError, EOFError, PyMobileDevice3Exception, SystemExit) as exc:
+                if isinstance(exc, (ConnectionError, EOFError, NoDeviceConnectedError, ConnectionTerminatedError)) or (
+                    opening is not None and opening.when() is None
+                ):
+                    detected = None
                 reason = str(exc) if isinstance(exc, SystemExit) else type(exc).__name__
                 if reason != previous:
                     status(f'Waiting: {reason}')
                     previous = reason
-            await asyncio.sleep(3)
+            await asyncio.sleep(0.5)
     finally:
         monitor.close()
 

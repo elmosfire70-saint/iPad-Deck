@@ -44,24 +44,28 @@ async def inspect_page(s, run):
                     break
                 data.extend(frame['WIRPartialMessageKey'])
             args = plistlib.loads(data)['__argument']
-            if key == 'WIRListingKey' and args.get('WIRApplicationIdentifierKey') != app:
-                continue
             if key in args:
-                return args[key]
+                return args
 
     await send('reportIdentifier')
-    apps = await receive('WIRApplicationDictionaryKey')
+    apps = (await receive('WIRApplicationDictionaryKey'))['WIRApplicationDictionaryKey']
     safari = [k for k, v in apps.items()
               if v.get('WIRApplicationBundleIdentifierKey') == 'com.apple.mobilesafari']
     if len(safari) != 1:
         raise SystemExit('Open Safari')
     # iOS 10은 Safari 탭을 별도 웹 콘텐츠 프로세스에 등록한다.
     blank = []
-    for app, info in apps.items():
-        if app != safari[0] and info.get('WIRHostApplicationIdentifierKey') != safari[0]:
-            continue
+    pending = {app for app, info in apps.items()
+               if app == safari[0] or info.get('WIRHostApplicationIdentifierKey') == safari[0]}
+    for app in pending:
         await send('forwardGetListing', WIRApplicationIdentifierKey=app)
-        pages = await receive('WIRListingKey')
+    while pending:
+        listing = await receive('WIRListingKey')
+        app = listing.get('WIRApplicationIdentifierKey')
+        if app not in pending:
+            continue
+        pending.remove(app)
+        pages = listing['WIRListingKey']
         blank.extend((app, v['WIRPageIdentifierKey']) for v in pages.values()
                      if v.get('WIRURLKey') == 'about:blank')
     print('Safari about:blank:', len(blank))
@@ -76,7 +80,7 @@ async def inspect_page(s, run):
                    params=dict(expression=expression, returnByValue=True))
         await send('forwardSocketData', **target, WIRSocketDataKey=json.dumps(cmd).encode())
         while True:
-            reply = json.loads(await receive('WIRMessageDataKey'))
+            reply = json.loads((await receive('WIRMessageDataKey'))['WIRMessageDataKey'])
             if reply.get('id') == seq:
                 if 'error' in reply:
                     raise SystemExit(reply['error']['code'])

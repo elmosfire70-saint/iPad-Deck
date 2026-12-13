@@ -1,4 +1,5 @@
 # 실제 키 입력과 화면 변경 없이 버튼 매핑과 조절 범위를 검사한다.
+import asyncio
 import json
 import unittest
 from unittest.mock import Mock, patch
@@ -8,6 +9,24 @@ from monitor import Monitor, Ramp, curve
 
 
 class DeckTest(unittest.TestCase):
+    def test_reconnect(self):
+        attempts = [ConnectionResetError(), SystemExit('Open Safari'), None]
+
+        async def connect(ready):
+            failure = attempts.pop(0)
+            if failure:
+                raise failure
+            await ready(Mock())
+
+        with patch.object(deck, 'Monitor') as monitor, patch.object(deck, 'status'), \
+                patch.object(deck, 'connect', connect), patch('asyncio.sleep') as sleep, \
+                patch.object(deck, 'run', side_effect=asyncio.CancelledError) as run:
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(deck.serve())
+            self.assertEqual(sleep.await_count, 2)
+            run.assert_awaited_once()
+            monitor.return_value.close.assert_called_once()
+
     def test_layout(self):
         pages = json.loads((deck.ROOT / 'buttons.json').read_text(encoding='utf-8'))
         self.assertEqual(len(pages['홈']), 15)

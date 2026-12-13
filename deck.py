@@ -2,10 +2,13 @@
 import asyncio
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 
 import win32api
 import win32con
+import win32event
+from pymobiledevice3.exceptions import PyMobileDevice3Exception
 
 from monitor import Monitor
 from usb_test import connect
@@ -65,7 +68,7 @@ def dispatch(event, buttons, monitor):
     raise ValueError('잘못된 입력')
 
 
-async def run(evaluate):
+async def run(evaluate, monitor, values):
     pages = json.loads((ROOT / 'buttons.json').read_text(encoding='utf-8'))
     buttons = []
     for entries in pages.values():
@@ -75,34 +78,65 @@ async def run(evaluate):
                     codes(item[3])
                 buttons.append(item)
                 entries[index] = [item[0], item[1], 'tap', len(buttons)-1]
+    settings = {k: [*monitor.limits(k), v] for k, v in values.items()}
+    js = (ROOT / 'deck.js').read_text(encoding='utf-8')
+    args = json.dumps([pages, settings], ensure_ascii=False)
+    if await evaluate(1, js + '.apply(null,' + args + ')') is not True:
+        raise SystemExit('Reload about:blank')
+    status('USB connected')
+    seq, feedback = 2, []
+    while True:
+        expr = "location.href==='about:blank' && window.deckPoll(" + json.dumps(feedback) + ")"
+        event = await evaluate(seq, expr)
+        if not isinstance(event, list):
+            raise SystemExit('Deck closed')
+        seq += 1
+        feedback = []
+        if event:
+            try:
+                feedback = dispatch(event, buttons, monitor)
+                if len(feedback) == 3:
+                    values[feedback[1]] = feedback[2]
+            except (OSError, ValueError, win32api.error) as exc:
+                print(exc, flush=True)
+                feedback = ['적용 실패 · PC 확인']
+            print(feedback, flush=True)
+        else:
+            await asyncio.sleep(0.07)
+
+
+def status(message):
+    line = f'{datetime.now():%Y-%m-%d %H:%M:%S} {message}'
+    (ROOT / 'deck-status.log').write_text(line, encoding='utf-8')
+    print(line, flush=True)
+
+
+async def serve():
     monitor = Monitor()
+    values = monitor.start.copy()
+    previous = None
     try:
-        settings = {k: [*monitor.limits(k), v] for k, v in monitor.start.items()}
-        js = (ROOT / 'deck.js').read_text(encoding='utf-8')
-        args = json.dumps([pages, settings], ensure_ascii=False)
-        if await evaluate(1, js + '.apply(null,' + args + ')') is not True:
-            raise SystemExit('Reload about:blank')
-        print('USB deck ready', settings, flush=True)
-        seq, feedback = 2, []
         while True:
-            expr = "location.href==='about:blank' && window.deckPoll(" + json.dumps(feedback) + ")"
-            event = await evaluate(seq, expr)
-            if not isinstance(event, list):
-                raise SystemExit('Deck closed')
-            seq += 1
-            feedback = []
-            if event:
-                try:
-                    feedback = dispatch(event, buttons, monitor)
-                except (OSError, ValueError, win32api.error) as exc:
-                    print(exc, flush=True)
-                    feedback = ['적용 실패 · PC 확인']
-                print(feedback, flush=True)
-            else:
-                await asyncio.sleep(0.07)
+            try:
+                async with asyncio.timeout(20) as opening:
+                    async def ready(evaluate):
+                        nonlocal previous
+                        opening.reschedule(None)
+                        previous = None
+                        await run(evaluate, monitor, values)
+
+                    await connect(ready)
+            except (OSError, EOFError, PyMobileDevice3Exception, SystemExit) as exc:
+                reason = str(exc) if isinstance(exc, SystemExit) else type(exc).__name__
+                if reason != previous:
+                    status(f'Waiting: {reason}')
+                    previous = reason
+            await asyncio.sleep(3)
     finally:
         monitor.close()
 
 
 if __name__ == '__main__':
-    asyncio.run(connect(run))
+    mutex = win32event.CreateMutex(None, False, r'Local\iPadDeck-USB')
+    if win32api.GetLastError() != 183:
+        asyncio.run(serve())

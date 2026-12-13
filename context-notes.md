@@ -20,5 +20,7 @@
 
 ## 검사기 연결 준비
 
+- 초기 설정 및 테스트 버튼 실험이 승인됐다. 진단 도구는 프로젝트 전용 가상환경에 격리한다.
+
 - 사용자가 Safari 빈 탭을 열었고 Matt Pocock 기본 분류 라벨 5개를 선택했다.
 - Windows 호스트에서 ios_webkit_debug_proxy, ideviceinfo, ios 명령을 찾지 못했다. iTunes AMDS64 폴더의 MobileDevice.dll을 Python ctypes로 로드할 때 WinError 5가 발생해 검사기 서비스 요청 전 중단했다. 기기에서 연결을 거부한 것으로 해석하지 않는다.

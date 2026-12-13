@@ -38,13 +38,13 @@ async def test_usb(s):
         while True:
             data = bytearray()
             while True:
-                frame = await s.recv_plist()
+                frame = await asyncio.wait_for(s.recv_plist(), 6)
                 if 'WIRFinalMessageKey' in frame:
                     data.extend(frame['WIRFinalMessageKey'])
                     break
                 data.extend(frame['WIRPartialMessageKey'])
             args = plistlib.loads(data)['__argument']
-            if key == 'WIRListingKey' and args.get('WIRApplicationIdentifierKey') != safari[0]:
+            if key == 'WIRListingKey' and args.get('WIRApplicationIdentifierKey') != app:
                 continue
             if key in args:
                 return args[key]
@@ -55,16 +55,21 @@ async def test_usb(s):
               if v.get('WIRApplicationBundleIdentifierKey') == 'com.apple.mobilesafari']
     if len(safari) != 1:
         raise SystemExit('Open Safari')
-    target = dict(WIRApplicationIdentifierKey=safari[0])
-    await send('forwardGetListing', **target)
-    pages = await receive('WIRListingKey')
-    blank = [v for v in pages.values() if v.get('WIRURLKey') == 'about:blank']
-    print('Safari pages:', len(pages), 'about:blank:', len(blank))
+    # iOS 10은 Safari 탭을 별도 웹 콘텐츠 프로세스에 등록한다.
+    blank = []
+    for app, info in apps.items():
+        if app != safari[0] and info.get('WIRHostApplicationIdentifierKey') != safari[0]:
+            continue
+        await send('forwardGetListing', WIRApplicationIdentifierKey=app)
+        pages = await receive('WIRListingKey')
+        blank.extend((app, v['WIRPageIdentifierKey']) for v in pages.values()
+                     if v.get('WIRURLKey') == 'about:blank')
+    print('Safari about:blank:', len(blank))
     if len(blank) != 1:
         raise SystemExit('Open exactly one about:blank')
-    target.update(WIRPageIdentifierKey=blank[0]['WIRPageIdentifierKey'],
+    target = dict(WIRApplicationIdentifierKey=blank[0][0], WIRPageIdentifierKey=blank[0][1],
                   WIRSenderKey=str(uuid.uuid4()).upper())
-    await send('forwardSocketSetup', **target, WIRMessageDataTypeChunkSupportedKey=0)
+    await send('forwardSocketSetup', **target, WIRAutomaticallyPause=False)
 
     async def evaluate(seq, expression):
         cmd = dict(id=seq, method='Runtime.evaluate',

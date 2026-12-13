@@ -1,0 +1,39 @@
+{
+  "홈": [
+    ["탐색기", "▤", "app", "explorer.exe"],
+    ["메모장", "✎", "app", "notepad.exe"],
+    ["계산기", "±", "app", "calc.exe"],
+    ["창 전환", "⇄", "keys", "ALT+TAB"],
+    ["바탕 화면", "▣", "keys", "WIN+D"],
+    ["이전 곡", "❙◀", "keys", "PREV"],
+    ["재생 · 정지", "▶Ⅱ", "keys", "PLAY"],
+    ["다음 곡", "▶❙", "keys", "NEXT"],
+    ["음량 감소", "−", "keys", "DOWNVOL"],
+    ["음량 증가", "+", "keys", "UPVOL"],
+    ["음소거", "×", "keys", "MUTE"],
+    ["웹", "◎", "page", "웹"],
+    ["단축키", "⌘", "page", "단축키"],
+    ["화면 조절", "☀", "page", "화면 조절"],
+    ["다음 페이지", "→", "page", "도구"]
+  ],
+  "도구": [
+    ["그림판", "✎", "app", "mspaint.exe"],
+    ["설정", "⚙", "keys", "WIN+I"],
+    ["작업 관리자", "▥", "keys", "CTRL+SHIFT+ESC"],
+    ["다운로드", "↓", "folder", "Downloads"],
+    ["문서", "▤", "folder", "Documents"],
+    ["홈", "←", "page", "홈"]
+  ],
+  "웹": [
+    ["네이버", "N", "web", "https://www.naver.com/"],
+    ["구글", "G", "web", "https://www.google.com/"],
+    ["유튜브", "▶", "web", "https://www.youtube.com/"]
+  ],
+  "단축키": [
+    ["복사", "C", "keys", "CTRL+C"],
+    ["붙여넣기", "V", "keys", "CTRL+V"],
+    ["실행 취소", "Z", "keys", "CTRL+Z"],
+    ["저장", "S", "keys", "CTRL+S"],
+    ["화면 캡처", "▧", "keys", "WIN+SHIFT+S"]
+  ]
+}

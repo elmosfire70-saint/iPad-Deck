@@ -25,7 +25,7 @@ COUNT = """location.href === 'about:blank' &&
  document.getElementById('ipadDeckTest').textContent"""
 
 
-async def test_usb(s):
+async def inspect_page(s, run):
     cid = str(uuid.uuid4()).upper()
 
     # iOS 10은 검사기 메시지를 두 겹의 plist로 전송한다.
@@ -82,6 +82,10 @@ async def test_usb(s):
                     raise SystemExit(reply['error']['code'])
                 return reply['result']['result'].get('value')
 
+    await run(evaluate)
+
+
+async def touch_test(evaluate):
     if await evaluate(1, BUTTON) is not True:
         raise SystemExit('Not an empty page. Reload about:blank.')
     last = None
@@ -99,12 +103,12 @@ async def test_usb(s):
     raise SystemExit('Touch timeout')
 
 
-async def connect():
+async def connect(run=touch_test):
     async with await create_using_usbmux(autopair=False, connection_type='USB') as device:
         if device.product_type != 'iPad3,4' or not device.paired:
             raise SystemExit('Expected paired iPad3,4')
         async with await device.start_lockdown_service('com.apple.webinspector') as service:
-            await test_usb(service)
+            await inspect_page(service, run)
 
 
 async def main():

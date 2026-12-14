@@ -54,6 +54,8 @@ class DeckTest(unittest.TestCase):
             async def evaluate(seq, expression):
                 if seq == 1:
                     self.assertNotIn(link[3], expression)
+                    pages, _, kinds = json.loads(expression.rsplit('.apply(null,', 1)[1][:-1])
+                    self.assertEqual(kinds[pages['홈'][1][3]], 'web')
                     return True
                 if seq == 2:
                     stamp = path.stat().st_mtime_ns

@@ -71,7 +71,7 @@ async def run(evaluate, monitor, values, opening, detected):
             pages = read_layout(CONFIG)
             buttons = prepare(pages)
             settings = {k: [*monitor.limits(k), v] for k, v in values.items()}
-            args = json.dumps([pages, settings], ensure_ascii=False)
+            args = json.dumps([pages, settings, [b[2] for b in buttons]], ensure_ascii=False)
             if await evaluate(seq, js + '.apply(null,' + args + ')') is not True:
                 raise SystemExit('Reload about:blank')
             if loaded is None:

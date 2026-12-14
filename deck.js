@@ -21,17 +21,23 @@
     'button{background:#1c293a;color:inherit;border:1px solid #344359;border-radius:16px;font:600 2.8vh -apple-system;touch-action:manipulation}',
     'button:active{background:#355071;transform:scale(.96)}header button{padding:1.2vh 2vw;color:#70ebce}',
     'small{color:#70ebce;font-size:2.3vh}section{flex-wrap:wrap;align-content:flex-start;margin-top:1vh}',
-    'section>button{width:19%;height:27vh;margin:.5%;background:linear-gradient(145deg,#223248,#172130)}',
+    'section>button{width:19%;height:calc(33.333% - 10px);margin:5px .5%;background:linear-gradient(145deg,#223248,#172130)}',
     'strong{display:block;color:#91bcff;font-size:7vh;margin-bottom:1.6vh}',
     'section>button span,section>button strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     'button.media strong{color:#77e5ca}button.page strong{color:#ffd08d}',
-    'article{width:100%;height:37vh;background:#182334;border-radius:20px;margin:2vh 0;padding:3vw;justify-content:space-between}',
+    'article{width:100%;height:calc(50% - 20px);background:#182334;border-radius:20px;margin:10px 0;padding:3vw;justify-content:space-between}',
     'article button{height:11vh;min-width:8vw;font-size:4vh}article button:last-child{font-size:2.7vh;padding:1vw}',
     'label{width:17vw;font-weight:600}label strong{font-size:5vh;color:#70ebce;margin:1vh 0}',
     'input{width:32vw;height:12vh}input::-webkit-slider-thumb{transform:scale(1.35)}'
   ].join(''));
   var header = el(body, 'header'), home = el(header, 'button', '⌂  홈');
   var title = el(header, 'b'), status = el(header, 'small', '● USB'), area = el(body, 'section');
+  // iOS 10의 vh에는 Safari 도구 막대에 가려진 영역도 포함된다.
+  function fitDeck() {
+    area.style.height = Math.floor(window.innerHeight - area.getBoundingClientRect().top - 12) + 'px';
+  }
+  window.onresize = fitDeck;
+  fitDeck();
   var queue = [], last = Date.now(), active, controls = {};
   function click(button, fn) {
     button.onclick = function (e) { if (e.isTrusted) fn(); };

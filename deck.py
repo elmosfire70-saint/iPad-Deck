@@ -13,7 +13,7 @@ import win32con
 import win32event
 from pywintypes import com_error
 from comtypes import COMError
-from pycaw.pycaw import AudioUtilities
+from pycaw.pycaw import AudioSession, AudioUtilities, IAudioSessionControl2
 from pycaw.constants import DEVICE_STATE, EDataFlow
 from pymobiledevice3.exceptions import ConnectionTerminatedError, NoDeviceConnectedError, PyMobileDevice3Exception
 from pymobiledevice3.usbmux import select_device
@@ -24,6 +24,7 @@ from usb_test import connect
 
 ROOT = Path(__file__).parent
 SPEAKER = '스피커(Sound BlasterX AE-5 Plus)'
+muted_by_deck = set()
 
 
 def speaker_volume(command):
@@ -31,13 +32,43 @@ def speaker_volume(command):
     matches = [d for d in devices if d.FriendlyName == SPEAKER]
     if len(matches) != 1:
         raise OSError('PC 스피커 확인')
-    device = matches[0]
+    # 광출력에서 마스터 음량이 반영되지 않아 인코딩 전 앱 믹서를 조절한다.
+    sessions = matches[0].AudioSessionManager.GetSessionEnumerator()
+    active, restore = {}, {}
+    for i in range(sessions.GetCount()):
+        ctl = sessions.GetSession(i).QueryInterface(IAudioSessionControl2)
+        session = AudioSession(ctl)
+        if not session.ProcessId:
+            continue
+        key = session.InstanceIdentifier
+        if session.State == 1:
+            active[key] = session.SimpleAudioVolume
+        if key in muted_by_deck and session.SimpleAudioVolume.GetMute():
+            restore[key] = session.SimpleAudioVolume
+    muted_by_deck.intersection_update(restore)
+    if command == 'MUTE' and restore:
+        for key, volume in restore.items():
+            volume.SetMute(False, None)
+            muted_by_deck.remove(key)
+        return '음소거 해제'
+    if not active:
+        return '재생 앱 없음'
+    audible = {k: v for k, v in active.items() if not v.GetMute()}
     if command == 'MUTE':
-        volume = device.EndpointVolume
-        volume.SetMute(not volume.GetMute(), None)
-        return 'PC 음소거' if volume.GetMute() else 'PC 음소거 해제'
-    device.volume_percent = round(device.volume_percent) + (2 if command == 'UPVOL' else -2)
-    return f'PC {round(device.volume_percent)}%'
+        for key, volume in (audible or active).items():
+            volume.SetMute(bool(audible), None)
+            if audible:
+                muted_by_deck.add(key)
+        return '앱 음소거' if audible else '음소거 해제'
+    if not audible:
+        return '앱 음소거'
+    step = 5 if command == 'UPVOL' else -5
+    levels = []
+    for volume in audible.values():
+        level = round(volume.GetMasterVolume() * 100) + step
+        volume.SetMasterVolume(max(0, min(100, level)) / 100, None)
+        levels.append(round(volume.GetMasterVolume() * 100))
+    return f'앱 {levels[0]}%' if len(levels) == 1 else f'앱 {len(levels)}개 {step:+}%'
 
 
 def action(kind, target):

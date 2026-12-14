@@ -213,17 +213,38 @@ class DeckTest(unittest.TestCase):
             self.assertEqual(Monitor().values, {})
 
     def test_speaker_only(self):
-        hdmi = Mock(FriendlyName='LS32FG51x', volume_percent=100)
+        hdmi = Mock(FriendlyName='LS32FG51x')
         speaker = Mock(FriendlyName='스피커(Sound BlasterX AE-5 Plus)', volume_percent=46)
+        playing = Mock(ProcessId=1, State=1, InstanceIdentifier='music')
+        paused = Mock(ProcessId=2, State=0, InstanceIdentifier='paused')
+        system = Mock(ProcessId=0, State=1, InstanceIdentifier='system')
+        muted = Mock(ProcessId=3, State=1, InstanceIdentifier='muted')
+        volume = playing.SimpleAudioVolume
+        volume.GetMasterVolume.return_value = 1.0
+        volume.GetMute.return_value = False
+        muted.SimpleAudioVolume.GetMute.return_value = True
+        sessions = speaker.AudioSessionManager.GetSessionEnumerator.return_value
+        sessions.GetCount.return_value = 4
         with patch.object(deck.AudioUtilities, 'GetAllDevices', return_value=[hdmi, speaker]) as outputs, \
+                patch.object(deck, 'AudioSession', side_effect=[playing, paused, system, muted] * 5), \
                 patch('win32api.keybd_event') as key:
-            self.assertEqual(deck.dispatch(['tap', 0], [['+', '+', 'keys', 'UPVOL']], None), ['PC 48%'])
-            deck.action('keys', 'DOWNVOL')
+            volume.SetMasterVolume.side_effect = lambda v, _: setattr(volume.GetMasterVolume, 'return_value', v)
+            volume.SetMute.side_effect = lambda v, _: setattr(volume.GetMute, 'return_value', v)
+            self.assertEqual(deck.dispatch(['tap', 0], [['-', '-', 'keys', 'DOWNVOL']], None), ['앱 95%'])
+            self.assertEqual(deck.action('keys', 'UPVOL'), '앱 100%')
             self.assertEqual(speaker.volume_percent, 46)
-            speaker.EndpointVolume.GetMute.return_value = 0
             deck.action('keys', 'MUTE')
-            speaker.EndpointVolume.SetMute.assert_called_once_with(True, None)
-            self.assertEqual(hdmi.volume_percent, 100)
+            self.assertTrue(volume.GetMute())
+            playing.State = 0
+            deck.action('keys', 'MUTE')
+            self.assertFalse(volume.GetMute())
+            for other in (system, paused, muted):
+                other.SimpleAudioVolume.SetMute.assert_not_called()
+                other.SimpleAudioVolume.SetMasterVolume.assert_not_called()
+            hdmi.AudioSessionManager.GetSessionEnumerator.assert_not_called()
+            speaker.EndpointVolume.SetMute.assert_not_called()
+            muted.State = 0
+            self.assertEqual(deck.action('keys', 'UPVOL'), '재생 앱 없음')
             outputs.return_value = [hdmi]
             with self.assertRaises(OSError):
                 deck.action('keys', 'UPVOL')

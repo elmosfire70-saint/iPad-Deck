@@ -8,12 +8,36 @@ from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, patch
 
 import deck
+import editor
 from layout import prepare, read_layout, write_layout
 from usb_test import inspect_page
 from monitor import Monitor, Ramp, curve
 
 
 class DeckTest(unittest.TestCase):
+    def test_backup_restore_preview_and_conflict(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'buttons.json'
+            backup = path.with_name('backup.json')
+            original = {'홈': []}
+            changed = {'홈': [['동영상', '▶', 'web', 'https://youtu.be/test']]}
+            write_layout(path, original)
+            with patch.object(editor, 'CONFIG', path):
+                api = editor.Editor()
+                api._window = Mock()
+                api._window.create_file_dialog.return_value = (str(backup),)
+                self.assertEqual(api.load(), original)
+                self.assertTrue(api.backup(changed))
+                self.assertEqual(api.restore(), changed)
+                self.assertEqual(read_layout(path), original)
+                path.touch()
+                api.save(api.restore())
+                self.assertEqual(read_layout(path), changed)
+                write_layout(path, original)
+                with self.assertRaises(ValueError):
+                    api.save(changed)
+                self.assertEqual(read_layout(path), original)
+
     def test_editor_save_and_reload(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'buttons.json'

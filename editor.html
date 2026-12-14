@@ -1,0 +1,353 @@
+<!-- Windows에서 iPad의 메뉴와 버튼 배치를 편집하는 화면 -->
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data:">
+<title>iPad Deck 편집기</title>
+<style>
+:root{color-scheme:dark;--bg:#11141a;--panel:#191d25;--line:#303641;--muted:#a4aebf;--mint:#70e6c1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#f3f6fc;font:14px 'Malgun Gothic',sans-serif;user-select:none;display:grid;grid-template-rows:76px 1fr;height:100vh}
+header,footer,.row,.split,.brand,button,.bar{display:flex;align-items:center;gap:10px}
+.split,header,footer{justify-content:space-between}
+header{padding:0 24px;border-bottom:1px solid var(--line);background:#171b22}
+.brand{font:bold 20px 'Segoe UI';letter-spacing:-.5px}
+.brand span{font:14px 'Malgun Gothic';border-left:1px solid #434955;padding-left:14px;margin-left:5px;color:#c3cad6}
+.logo{display:grid;grid-template-columns:repeat(3,7px);gap:3px;transform:rotate(-8deg);margin-right:4px}
+.logo i{height:7px;border-radius:2px;background:var(--mint)}
+.logo i:nth-child(3),.logo i:nth-child(8){opacity:.4}
+main{display:grid;grid-template-columns:clamp(165px,16vw,218px) minmax(0,1fr) clamp(288px,26vw,348px);min-height:0}
+nav,aside{background:var(--panel);overflow:auto;padding:22px 18px}
+nav{display:flex;flex-direction:column;border-right:1px solid var(--line);padding:24px 14px}
+aside{border-left:1px solid var(--line);padding:22px}
+button,input,select{font:inherit;border-radius:9px;border:1px solid #39404e;color:inherit;min-width:0}
+button{background:#252b35;cursor:pointer;justify-content:center;font-weight:600;min-height:38px;padding:0 14px;white-space:nowrap}
+button:hover{background:#343d4c;border-color:#657289}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45;pointer-events:none}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+button.primary{background:var(--mint);border:0;color:#102a24;padding:0 20px}
+button.primary:hover{background:#97f4d5}
+.ghost{background:none;border-color:transparent;color:var(--muted);padding:0 8px}
+.danger{color:#ff9f9f}
+small,.hint,#state{font-size:12px;color:var(--muted);line-height:1.7}
+#state{margin-right:8px}
+h1,h2,p{margin:0}
+h1{font-size:24px;letter-spacing:-1px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+h2{font-size:16px}
+nav h2{font-size:13px;color:var(--muted);margin:0 9px 14px}
+#menus button{width:100%;border:0;background:none;justify-content:flex-start;text-align:left;height:44px;color:#cad2e0;padding:0 10px;margin-bottom:5px}
+#menus button:hover{background:#242c38}
+#menus button.chosen{color:var(--mint);background:#1c3936}
+#menus span{overflow:hidden;text-overflow:ellipsis}
+#menus b{font:18px 'Segoe UI Symbol';width:20px;text-align:center}
+#menus small{margin-left:auto;font-family:Consolas}
+#newPage{border:1px dashed #465263;padding:0 8px;margin-top:7px}
+.notebox{margin-top:auto;padding:28px 7px 0}
+.notebox strong{font-size:13px}
+.notebox p{margin-top:6px;word-break:keep-all}
+section{background:radial-gradient(ellipse at 50% 50%,#1d2735,transparent 70%);min-width:0;padding:clamp(16px,2.5vw,42px);display:flex;flex-direction:column;overflow:auto}
+.bar{flex-shrink:0;gap:4px}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:clamp(7px,1vw,15px);width:100%;margin:auto 0;min-height:290px;max-height:calc(100vh - 290px);aspect-ratio:1.37}
+.tile{border-radius:15px;background:linear-gradient(145deg,#26364b,#172231);border:1px solid #39475a;box-shadow:0 4px 6px #0003,inset 0 1px #ffffff08;display:flex;flex-direction:column;gap:10px;padding:4px;position:relative;cursor:grab;overflow:hidden}
+.tile span,.tile strong{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile span{font-size:clamp(12px,1.14vw,17px)}
+.tile strong{font:600 clamp(24px,3vw,48px)/1.2 'Segoe UI Symbol','Malgun Gothic';color:#95c3ff}
+.tile.media strong{color:#77e5ca}
+.tile.link strong{color:#ffd08d}
+.tile.empty{cursor:pointer;background:#171e28;border:1px dashed #3c4758;color:#78879b;font-size:23px;box-shadow:none}
+.tile:hover{border-color:#93b1c7;filter:brightness(1.12)}
+.tile.selected{outline:2px solid var(--mint);outline-offset:2px}
+.tile.drop{outline:3px dashed #ffdb8b;outline-offset:-4px}
+.tile em{position:absolute;left:9px;top:8px;font:11px Consolas;opacity:.54}
+footer{color:var(--muted);font-size:12px;flex-wrap:wrap}
+#position,#size{font:12px Consolas;color:var(--mint);background:#223833;padding:5px 8px;border-radius:6px}
+label,.caption{display:block;font-size:13px;color:#c6cedb;margin:18px 0 7px;font-weight:600}
+input,select{width:100%;background:#10151d;height:40px;padding:0 10px;user-select:text}
+input[type=color]{cursor:pointer;padding:2px;width:38px;height:30px;flex-shrink:0}
+.caption.split{display:flex}
+#icons,#colors{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-top:8px}
+#colors{grid-template-columns:repeat(8,1fr)}
+#icons button,#colors button{padding:0;height:30px;min-height:0;font:18px 'Segoe UI Symbol';border-radius:8px}
+#colors button.active{outline:2px solid white;outline-offset:2px}
+#targetHint{margin:6px 0;display:block;overflow-wrap:anywhere}
+#browse{padding:0 10px}
+#delete{margin-top:20px;width:100%;border-color:#57383e;background:#32242b}
+#delete:hover{background:#4d2d33}
+#notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);border:1px solid var(--mint);border-radius:12px;padding:14px 22px;background:#142b28;box-shadow:0 5px 20px #0007;line-height:1.65;z-index:3;white-space:pre-line}
+dialog{color:inherit;background:var(--panel);border:1px solid #424d5d;border-radius:15px;width:420px;padding:26px}
+dialog::backdrop{background:#05071099}
+dialog p{margin:14px 0;color:#c6cedb;line-height:1.75;white-space:pre-line;overflow-wrap:anywhere}
+dialog .row{margin-top:22px;justify-content:flex-end}
+[hidden]{display:none!important}
+@media(max-width:1070px){aside{padding:16px}nav{padding:20px 10px}header{padding:0 14px}.row{gap:6px}button{padding:0 10px}.tile em{font-size:10px;top:4px;left:6px}}
+@media(max-height:720px){body{grid-template-rows:62px 1fr}label,.caption{margin-top:10px}section{padding-top:15px;padding-bottom:15px}#grid{max-height:calc(100vh - 215px)}}
+</style>
+<header>
+ <div class="brand"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>iPad Deck<span>버튼 편집기</span></div>
+ <div class="row"><span id="state">불러오는 중</span><button id="backup">↓ 설정 백업</button><button id="restore">↺ 복원</button><button class="primary" id="save" disabled>저장 및 적용</button></div>
+</header>
+<main>
+ <nav><h2>메뉴</h2><div id="menus"></div><button id="newPage" class="ghost">＋ 메뉴 추가</button>
+ <div class="notebox"><strong>iPad에 반영하기</strong><p class="hint">저장하면 연결된 화면에 바로 적용됩니다. 연결 전이라면 다음에 연결할 때 적용됩니다.</p></div></nav>
+ <section>
+ <div class="split"><div style="min-width:0"><h1 id="title"></h1><small id="count"></small></div>
+ <div class="bar"><button id="rename" class="ghost">이름 변경</button><button id="remove" class="ghost danger">메뉴 삭제</button><span id="size">5 × 3</span></div></div>
+ <div id="grid"></div>
+ <footer><span>버튼을 끌어 위치를 바꾸거나 빈칸을 선택하세요.</span><button id="undo" class="ghost">↶ 변경 취소</button></footer>
+ </section>
+ <aside><div class="split"><h2 id="editTitle">버튼 편집</h2><span id="position"></span></div>
+ <label for="name">버튼 이름</label><input id="name" maxlength="24" placeholder="이름 입력">
+ <label for="kind">동작</label><select id="kind">
+ <option value="web">웹사이트 · 유튜브</option><option value="app">프로그램 실행</option>
+ <option value="keys">단축키 · 미디어</option><option value="folder">폴더 열기</option><option value="page">메뉴 이동</option></select>
+ <label id="targetLabel" for="target">실행 대상</label>
+ <div class="row"><input id="target" maxlength="4096" autocomplete="off"><select id="dest" aria-label="연결 메뉴" hidden></select><button id="browse" hidden>찾기</button></div>
+ <small id="targetHint"></small>
+ <label for="icon">아이콘</label><input id="icon" maxlength="8" placeholder="문자 또는 이모지">
+ <div id="icons"></div>
+ <div class="caption split">배경색<input id="color" aria-label="사용자 지정 배경색" title="직접 색 선택" type="color"></div>
+ <div id="colors"></div>
+ <button id="delete" class="danger">버튼 삭제</button>
+ </aside>
+</main>
+<dialog id="dialog"><form method="dialog"><h2 id="promptTitle"></h2><p id="question"></p><input id="answer" maxlength="24" aria-label="메뉴 이름">
+<div class="row"><button type="button" id="cancel">취소</button><button class="primary" value="yes" id="accept">확인</button></div></form></dialog>
+<div id="notice" role="status" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let pages, saved, api, current='홈', index=0, dirty=false, color='', timer;
+const page = () => pages[current];
+const snapshot = () => JSON.stringify(pages);
+const types = {
+  web:['웹 주소','https://…','사이트, 유튜브 영상·채널·재생목록의 주소를 붙여넣으세요.','◎'],
+  app:['프로그램 경로','프로그램 선택 (.exe)','찾기로 실행 파일을 선택하세요.','▣'],
+  folder:['폴더 경로','폴더 선택','폴더를 선택하면 탐색기에서 열립니다.','▤'],
+  keys:['키 조합','CTRL+SHIFT+S','CTRL, SHIFT, ALT, WIN과 문자, 숫자, F1~F12, TAB, ESC, ENTER를 +로 연결하세요. 미디어는 PLAY, PREV, NEXT, MUTE, UPVOL, DOWNVOL입니다.','⌘'],
+  page:['연결 메뉴','','버튼을 누르면 선택한 메뉴로 이동합니다.','→']
+};
+const palette=['','#364664','#195b52','#24569c','#634599','#993e59','#9c4a20','#f7ce74'];
+function btn(parent,text,fn) {
+  const b=document.createElement('button');
+  b.textContent=text; b.onclick=fn; parent.append(b); return b;
+}
+function notify(text) {
+  clearTimeout(timer); $('notice').textContent=text; $('notice').hidden=false;
+  timer=setTimeout(()=> $('notice').hidden=true,4000);
+}
+function ask(title,text,action,initial) {
+  $('promptTitle').textContent=title; $('question').textContent=text;
+  $('answer').hidden=initial===undefined; $('answer').value=initial||'';
+  $('accept').textContent=action;
+  const dialog=$('dialog'); dialog.returnValue=''; dialog.showModal();
+  if(initial!==undefined) $('answer').select();
+  return new Promise(resolve=>dialog.onclose=()=>resolve(dialog.returnValue==='yes'?
+    (initial===undefined?true:$('answer').value.trim()):null));
+}
+$('cancel').onclick=()=>$('dialog').close('cancel');
+function changed() {
+  const next=snapshot()!==saved;
+  if(next!==dirty) api.changed(next);
+  dirty=next;
+  $('state').textContent=dirty?'● 저장 전 변경 사항':'저장된 설정';
+  $('state').style.color=dirty?'#ffd08d':'';
+  $('save').disabled=$('undo').disabled=!dirty;
+}
+function menus() {
+  $('menus').replaceChildren();
+  for(const key of Object.keys(pages)){
+    const b=btn($('menus'),'',()=>openPage(key));
+    b.innerHTML='<b></b><span></span><small></small>';
+    b.firstChild.textContent=key==='홈'?'⌂':'▦';
+    b.children[1].textContent=key; b.title=key;
+    b.lastChild.textContent=pages[key].filter(Boolean).length;
+    if(key===current)b.className='chosen';
+  }
+  $('count').textContent='버튼 '+page().filter(Boolean).length+'개  /  15칸';
+}
+function trim(items) {while(items.length && !items.at(-1))items.pop()}
+function tile(i) {
+  const b=$('grid').children[i],item=page()[i];
+  b.className='tile'+(i===index?' selected':'');
+  b.style.background=''; b.style.color='';
+  b.setAttribute('aria-pressed',i===index);
+  b.title=(i+1)+'번 · '+(item?item[0]:'빈칸');
+  if(!item){b.classList.add('empty');b.textContent='+';return}
+  b.innerHTML='<em></em><strong></strong><span></span>';
+  b.firstChild.textContent=String(i+1).padStart(2,'0');
+  b.lastChild.textContent=item[0]||'이름 입력';
+  b.children[1].textContent=item[1];
+  if(item[2]==='page')b.classList.add('link');
+  else if(current==='홈'&&i>=5)b.classList.add('media');
+  if(item[4]){
+    const n=parseInt(item[4].slice(1),16);
+    b.style.background=item[4];
+    b.style.color=b.children[1].style.color=((n>>16)*299+((n>>8)&255)*587+(n&255)*114>150000)?'#101722':'white';
+  }
+}
+function targets() {
+  const kind=$('kind').value, [label,placeholder,hint]=types[kind];
+  $('targetLabel').textContent=label;$('targetLabel').htmlFor=kind==='page'?'dest':'target';
+  $('target').placeholder=placeholder;$('targetHint').textContent=hint;
+  $('browse').hidden=!['app','folder'].includes(kind);
+  $('target').hidden=kind==='page';$('dest').hidden=kind!=='page';
+}
+function paint() {
+  $('color').value=color||'#223248';
+  for(const b of $('colors').children)b.classList.toggle('active',b.dataset.color===color);
+}
+function select(i) {
+  index=i;
+  for(let j=0;j<15;j++)tile(j);
+  const item=page()[i];
+  $('position').textContent=String(i+1).padStart(2,'0')+' / 15';
+  $('editTitle').textContent=item?'버튼 편집':'새 버튼';
+  $('delete').disabled=!item;
+  const [name,icon,kind,target,bg]=item||['','◎','web',''];
+  $('name').value=name;$('icon').value=icon;$('kind').value=kind;
+  $('target').value=kind==='page'?'':target;
+  $('dest').replaceChildren();
+  for(const key of [...Object.keys(pages),'화면 조절'])
+    if(key!==current||target===key)$('dest').add(new Option(key,key));
+  if(kind==='page')$('dest').value=target;
+  color=bg||'';paint();targets();
+}
+function openPage(key,i=0) {
+  current=key;$('title').textContent=current;
+  $('rename').hidden=$('remove').hidden=current==='홈';
+  menus();select(i);changed();
+}
+function edit() {
+  const kind=$('kind').value;
+  let target=kind==='page'?$('dest').value:$('target').value.trim();
+  if(kind==='web' && /^(www\.|youtu\.be\/|youtube\.com\/|m\.youtube\.com\/)/i.test(target))target='https://'+target;
+  const row=[$('name').value.trim(),$('icon').value.trim(),kind,target];
+  if(color)row.push(color);
+  page()[index]=row;
+  $('delete').disabled=false;
+  tile(index);menus();changed();
+}
+for(const id of ['name','icon','target','dest'])$(id).oninput=edit;
+$('kind').onchange=()=>{
+  const old=page()[index]?.[2]||'web';
+  if($('icon').value===types[old][3])$('icon').value=types[$('kind').value][3];
+  $('target').value='';targets();edit();
+};
+$('color').oninput=()=>{color=$('color').value;paint();edit()};
+for(const glyph of ['▶','♫','★','♥','◎','⌂','▤','✎','☀','⚙','✓','⌘','➜','✉']){
+  btn($('icons'),glyph,()=>{$('icon').value=glyph;edit()}).title=glyph+' 아이콘';
+}
+for(const bg of palette){
+  const b=btn($('colors'),bg?'':'↺',()=>{color=bg;paint();edit()});
+  b.title=bg||'기본색';b.setAttribute('aria-label',b.title);b.dataset.color=bg;if(bg)b.style.background=bg;
+}
+let drag;
+function swap(from,to){
+  const items=page();
+  [items[from],items[to]]=[items[to]||null,items[from]||null];
+  trim(items);select(to);changed();
+}
+for(let i=0;i<15;i++){
+  const b=btn($('grid'),'',()=>select(i));
+  b.onpointerdown=e=>{
+    if(e.button!==0||!page()[i])return;
+    drag={};b.setPointerCapture(e.pointerId);
+  };
+  b.onpointermove=e=>{
+    if(!drag)return;
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.tile');
+    if(target!==drag.to){
+      drag.to?.classList.remove('drop');drag.to=target;
+      if(target!==b)target?.classList.add('drop');
+    }
+  };
+  b.onpointerup=e=>{
+    if(!drag)return;
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.tile');
+    drag.to?.classList.remove('drop');drag=null;
+    if(target&&target!==b){
+      swap(i,Array.from($('grid').children).indexOf(target));
+      b.addEventListener('click',e=>e.stopImmediatePropagation(),{capture:true,once:true});
+    }
+  };
+  b.onpointercancel=()=>{drag?.to?.classList.remove('drop');drag=null};
+}
+$('browse').onclick=async()=>{
+  const path=await api.browse($('kind').value);
+  if(!path)return;
+  $('target').value=path;
+  if(!$('name').value)$('name').value=path.split(/[\\/]/).pop().replace(/\.exe$/i,'').slice(0,24);
+  edit();
+};
+$('delete').onclick=async()=>{
+  if(await ask('버튼 삭제',(index+1)+'번 버튼을 비울까요?','삭제')){
+    page()[index]=null;trim(page());openPage(current,index);
+  }
+};
+async function menuName(rename){
+  const slot=page().length<15||page().includes(null)?Array.from({length:15},(_,i)=>i).find(i=>!page()[i]):index;
+  const msg=rename?'연결된 메뉴 버튼의 대상도 함께 변경됩니다.':
+    page()[slot]?'빈칸이 없어 '+(slot+1)+'번 ‘'+page()[slot][0]+'’ 버튼을 새 메뉴 링크로 교체합니다.':
+    '현재 메뉴의 '+(slot+1)+'번 칸에 새 메뉴로 이동하는 버튼이 생깁니다.';
+  const name=await ask(rename?'메뉴 이름 변경':'새 메뉴',msg,rename?'변경':'만들기',rename?current:'');
+  if(name===null)return;
+  if(!name||name in pages||name==='화면 조절')return notify('다른 메뉴 이름을 입력하세요.');
+  if(rename){
+    pages[name]=page();delete pages[current];
+    for(const list of Object.values(pages))for(const item of list){
+      if(item?.[2]==='page'&&item[3]===current){
+        if(item[0]===current)item[0]=name;
+        item[3]=name;
+      }
+    }
+  }else{
+    page()[slot]=[name,'▦','page',name];pages[name]=[];
+  }
+  openPage(name);
+}
+$('newPage').onclick=()=>menuName(false);
+$('rename').onclick=()=>menuName(true);
+$('remove').onclick=async()=>{
+  if(!await ask('메뉴 삭제','‘'+current+'’ 메뉴와 내부 버튼, 이 메뉴로 이동하는 버튼을 모두 삭제할까요?','삭제'))return;
+  delete pages[current];
+  for(const list of Object.values(pages)){
+    list.forEach((item,i)=>{if(item?.[2]==='page'&&item[3]===current)list[i]=null});
+    trim(list);
+  }
+  openPage('홈');
+};
+$('undo').onclick=async()=>{
+  if(await ask('변경 취소','저장하지 않은 전체 변경을 취소할까요?','되돌리기')){
+    pages=JSON.parse(saved);openPage('홈');
+  }
+};
+async function task(fn){
+  if(document.body.inert)return;
+  document.body.inert=true;
+  try{await fn()}catch(e){notify(e.message||String(e))}
+  finally{document.body.inert=false}
+}
+$('save').onclick=()=>task(async()=>{
+  await api.save(pages);saved=snapshot();changed();notify('저장 완료 · 연결된 iPad에 적용됩니다.');
+});
+$('backup').onclick=()=>task(async()=>{
+  if(await api.backup(pages))notify('현재 편집 내용을 백업했습니다.');
+});
+$('restore').onclick=async()=>{
+  if(!await ask('백업 불러오기','현재 편집 내용을 선택한 파일로 교체합니다. 신뢰하는 백업만 선택하세요. 적용하려면 내용을 검토한 뒤 저장하세요.','파일 선택'))return;
+  await task(async()=>{
+    const data=await api.restore();
+    if(data){pages=data;openPage('홈');notify('백업을 불러왔습니다. 확인 후 저장하세요.')}
+  });
+};
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey&&e.key.toLowerCase()==='s'){e.preventDefault();if(!$('dialog').open)$('save').click()}
+});
+for(const type of ['dragover','drop'])document.addEventListener(type,e=>e.preventDefault());
+window.addEventListener('pywebviewready',async()=>{
+  api=window.pywebview.api;
+  await task(async()=>{pages=await api.load();saved=snapshot();openPage('홈')});
+});
+</script>
+</html>

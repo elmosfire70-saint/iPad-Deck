@@ -284,7 +284,7 @@ function showGroup(key,start=0,keep=-1){
     '저장할 메뉴를 선택하고 버튼 추가를 누르세요. 빈칸이 없으면 메뉴를 추가하세요.';
   if(!rows.length){
     const p=document.createElement('p');
-    p.textContent=display?'☀ 모니터 밝기　 · 　◐ 감마 보정':'등록된 항목이 없습니다.';
+    p.textContent=display?'☀ 화면 밝기　 · 　◐ 감마 보정':'등록된 항목이 없습니다.';
     grid.append(p);return;
   }
   const limit=rows.length>15?14:15;

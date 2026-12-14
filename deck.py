@@ -12,6 +12,9 @@ import win32com.client
 import win32con
 import win32event
 from pywintypes import com_error
+from comtypes import COMError
+from pycaw.pycaw import AudioUtilities
+from pycaw.constants import DEVICE_STATE, EDataFlow
 from pymobiledevice3.exceptions import ConnectionTerminatedError, NoDeviceConnectedError, PyMobileDevice3Exception
 from pymobiledevice3.usbmux import select_device
 
@@ -20,10 +23,28 @@ from monitor import Monitor
 from usb_test import connect
 
 ROOT = Path(__file__).parent
+SPEAKER = '스피커(Sound BlasterX AE-5 Plus)'
+
+
+def speaker_volume(command):
+    devices = AudioUtilities.GetAllDevices(EDataFlow.eRender.value, DEVICE_STATE.ACTIVE.value)
+    matches = [d for d in devices if d.FriendlyName == SPEAKER]
+    if len(matches) != 1:
+        raise OSError('PC 스피커 확인')
+    device = matches[0]
+    if command == 'MUTE':
+        volume = device.EndpointVolume
+        volume.SetMute(not volume.GetMute(), None)
+        return 'PC 음소거' if volume.GetMute() else 'PC 음소거 해제'
+    device.volume_percent = round(device.volume_percent) + (2 if command == 'UPVOL' else -2)
+    return f'PC {round(device.volume_percent)}%'
 
 
 def action(kind, target):
     if kind == 'keys':
+        command = target.strip().upper()
+        if command in ('UPVOL', 'DOWNVOL', 'MUTE'):
+            return speaker_volume(command)
         pressed = []
         try:
             for key in codes(target):
@@ -51,8 +72,7 @@ def dispatch(event, buttons, monitor):
     key, value = event
     if key == 'tap' and type(value) is int and 0 <= value < len(buttons):
         name, _, kind, target = buttons[value]
-        action(kind, target)
-        return [name]
+        return [action(kind, target) or name]
     if key in ('brightness', 'gamma') and key in monitor.start:
         if value == 'reset':
             value = monitor.start[key]
@@ -92,11 +112,11 @@ async def run(evaluate, monitor, values, opening, detected):
         if event:
             try:
                 feedback = dispatch(event, buttons, monitor)
-                if len(feedback) == 3:
-                    values[feedback[1]] = feedback[2]
-            except (OSError, ValueError, win32api.error) as exc:
+            except (OSError, ValueError, win32api.error, COMError) as exc:
                 print(exc, flush=True)
                 feedback = ['적용 실패 · PC 확인']
+                if event[0] in ('brightness', 'gamma') and event[0] in values:
+                    feedback = ['적용 실패', event[0], values[event[0]]]
             print(feedback, flush=True)
         else:
             await asyncio.sleep(0.07)
@@ -156,44 +176,41 @@ async def wait_for_usb(startup=False):
 
 async def serve():
     monitor = Monitor()
-    values = monitor.start.copy()
+    values = monitor.values
     previous = None
     detected = None
     startup = True
     clock = asyncio.get_running_loop().time
-    try:
-        while True:
-            opening = None
-            try:
-                if detected is None:
-                    first_wait = startup
-                    startup = False
-                    newly_attached = await wait_for_usb(first_wait)
-                    detected = clock()
+    while True:
+        opening = None
+        try:
+            if detected is None:
+                first_wait = startup
+                startup = False
+                newly_attached = await wait_for_usb(first_wait)
+                detected = clock()
+                previous = None
+                status('USB detected')
+                if newly_attached:
+                    # 케이블을 꽂은 직후 Apple 서비스가 준비될 시간을 준다.
+                    await asyncio.sleep(2)
+            async with asyncio.timeout(6) as opening:
+                async def ready(evaluate):
+                    nonlocal previous
                     previous = None
-                    status('USB detected')
-                    if newly_attached:
-                        # 케이블을 꽂은 직후 Apple 서비스가 준비될 시간을 준다.
-                        await asyncio.sleep(2)
-                async with asyncio.timeout(6) as opening:
-                    async def ready(evaluate):
-                        nonlocal previous
-                        previous = None
-                        await run(evaluate, monitor, values, opening, detected)
+                    await run(evaluate, monitor, values, opening, detected)
 
-                    await connect(ready)
-            except (OSError, ValueError, EOFError, PyMobileDevice3Exception, SystemExit) as exc:
-                if isinstance(exc, (ConnectionError, EOFError, NoDeviceConnectedError, ConnectionTerminatedError)) or (
-                    opening is not None and opening.when() is None
-                ):
-                    detected = None
-                reason = str(exc) if isinstance(exc, SystemExit) else type(exc).__name__
-                if reason != previous:
-                    status(f'Waiting: {reason}')
-                    previous = reason
-            await asyncio.sleep(0.5)
-    finally:
-        monitor.close()
+                await connect(ready)
+        except (OSError, ValueError, EOFError, PyMobileDevice3Exception, SystemExit) as exc:
+            if isinstance(exc, (ConnectionError, EOFError, NoDeviceConnectedError, ConnectionTerminatedError)) or (
+                opening is not None and opening.when() is None
+            ):
+                detected = None
+            reason = str(exc) if isinstance(exc, SystemExit) else type(exc).__name__
+            if reason != previous:
+                status(f'Waiting: {reason}')
+                previous = reason
+        await asyncio.sleep(0.5)
 
 
 if __name__ == '__main__':

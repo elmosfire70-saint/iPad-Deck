@@ -1,3 +1,4 @@
 pymobiledevice3==11.76.0
 pywin32==312
 pywebview==6.2.1
+pycaw==20260927

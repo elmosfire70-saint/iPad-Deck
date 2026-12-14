@@ -99,7 +99,7 @@
     title.textContent = group || name === '홈' ? 'iPad Deck' : name;
     area.innerHTML = '';
     if (name === '화면 조절') {
-      control('brightness', '모니터 밝기', 1);
+      control('brightness', '화면 밝기', 5);
       control('gamma', '감마 보정', 5);
       return;
     }

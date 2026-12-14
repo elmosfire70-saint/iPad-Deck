@@ -141,7 +141,7 @@ class DeckTest(unittest.TestCase):
             await ready(Mock())
 
         with patch.object(deck, 'wait_for_usb', new=AsyncMock(side_effect=[False, True])) as wait, \
-                patch.object(deck, 'Monitor') as monitor, patch.object(deck, 'status'), \
+                patch.object(deck, 'Monitor'), patch.object(deck, 'status'), \
                 patch.object(deck, 'connect', connect), patch('asyncio.sleep') as sleep, \
                 patch.object(deck, 'run', side_effect=asyncio.CancelledError) as run:
             with self.assertRaises(asyncio.CancelledError):
@@ -149,7 +149,6 @@ class DeckTest(unittest.TestCase):
             self.assertEqual([c.args for c in wait.await_args_list], [(True,), (False,)])
             self.assertEqual([c.args[0] for c in sleep.await_args_list], [0.5, 2, 0.5])
             run.assert_awaited_once()
-            monitor.return_value.close.assert_called_once()
 
     def test_layout(self):
         pages = json.loads((deck.ROOT / 'buttons.json').read_text(encoding='utf-8'))
@@ -190,3 +189,42 @@ class DeckTest(unittest.TestCase):
         self.assertEqual(curve(base, 100)[:], base[:])
         self.assertGreater(curve(base, 105)[128], base[128])
         self.assertLess(curve(base, 95)[128], base[128])
+
+    def test_screen_brightness(self):
+        base = Ramp(*([i * 257 for i in range(256)] * 3))
+        with patch('win32api.EnumDisplayMonitors', return_value=[(0,)]), \
+                patch.object(Monitor, 'gamma', return_value=base):
+            m = Monitor()
+        m.gamma = Mock(side_effect=lambda ramp: ramp)
+        m.set('brightness', 0)
+        self.assertEqual(m.gamma.call_args.args[0][255], 39321)
+        m.set('gamma', 110)
+        self.assertEqual(m.gamma.call_args.args[0][:], curve(base, 110, 0)[:])
+        deck.dispatch(['brightness', 'reset'], [], m)
+        self.assertEqual(m.gamma.call_args.args[0][:], curve(base, 110)[:])
+        m.set('brightness', 100)
+        self.assertGreater(m.gamma.call_args.args[0][128], curve(base, 110)[128])
+        m.gamma.side_effect = [base, curve(base, 110, 100)]
+        with self.assertRaises(OSError):
+            m.set('brightness', 10)
+        self.assertEqual(m.values, {'brightness': 100, 'gamma': 110})
+        self.assertEqual(m.gamma.call_args.args[0][:], curve(base, 110, 100)[:])
+        with patch('win32api.EnumDisplayMonitors', return_value=[]):
+            self.assertEqual(Monitor().values, {})
+
+    def test_speaker_only(self):
+        hdmi = Mock(FriendlyName='LS32FG51x', volume_percent=100)
+        speaker = Mock(FriendlyName='스피커(Sound BlasterX AE-5 Plus)', volume_percent=46)
+        with patch.object(deck.AudioUtilities, 'GetAllDevices', return_value=[hdmi, speaker]) as outputs, \
+                patch('win32api.keybd_event') as key:
+            self.assertEqual(deck.dispatch(['tap', 0], [['+', '+', 'keys', 'UPVOL']], None), ['PC 48%'])
+            deck.action('keys', 'DOWNVOL')
+            self.assertEqual(speaker.volume_percent, 46)
+            speaker.EndpointVolume.GetMute.return_value = 0
+            deck.action('keys', 'MUTE')
+            speaker.EndpointVolume.SetMute.assert_called_once_with(True, None)
+            self.assertEqual(hdmi.volume_percent, 100)
+            outputs.return_value = [hdmi]
+            with self.assertRaises(OSError):
+                deck.action('keys', 'UPVOL')
+            key.assert_not_called()

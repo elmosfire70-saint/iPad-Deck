@@ -48,6 +48,13 @@ nav h2{font-size:13px;color:var(--muted);margin:0 9px 14px}
 .notebox p{margin-top:6px;word-break:keep-all}
 section{background:radial-gradient(ellipse at 50% 50%,#1d2735,transparent 70%);min-width:0;padding:clamp(16px,2.5vw,42px);display:flex;flex-direction:column;overflow:auto}
 .bar{flex-shrink:0;gap:4px}
+#tabs{display:flex;gap:5px;margin-bottom:14px}
+#tabs button{flex:1 0 auto;padding:0 5px;font-size:clamp(12px,1.1vw,15px)}
+#tabs button[aria-pressed=true]{background:var(--mint);color:#102a24}
+#grid.group .tile{cursor:pointer}
+#grid.group em{max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11px 'Malgun Gothic';opacity:.8}
+#grid p{grid-column:1/-1;align-self:center;text-align:center;color:var(--muted)}
+#groupHelp p{margin-top:14px;line-height:1.8;word-break:keep-all;color:#c6cedb}
 #grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:clamp(7px,1vw,15px);width:100%;margin:auto 0;min-height:290px;max-height:calc(100vh - 290px);aspect-ratio:1.37}
 .tile{border-radius:15px;background:linear-gradient(145deg,#26364b,#172231);border:1px solid #39475a;box-shadow:0 4px 6px #0003,inset 0 1px #ffffff08;display:flex;flex-direction:column;gap:10px;padding:4px;position:relative;cursor:grab;overflow:hidden}
 .tile span,.tile strong{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -91,12 +98,14 @@ dialog .row{margin-top:22px;justify-content:flex-end}
  <nav><h2>메뉴</h2><div id="menus"></div><button id="newPage" class="ghost">＋ 메뉴 추가</button>
  <div class="notebox"><strong>iPad에 반영하기</strong><p class="hint">저장하면 연결된 화면에 바로 적용됩니다. 연결 전이라면 다음에 연결할 때 적용됩니다.</p></div></nav>
  <section>
+ <div id="tabs" role="group" aria-label="iPad 카테고리"></div>
  <div class="split"><div style="min-width:0"><h1 id="title"></h1><small id="count"></small></div>
  <div class="bar"><button id="rename" class="ghost">이름 변경</button><button id="remove" class="ghost danger">메뉴 삭제</button><span id="size">5 × 3</span></div></div>
  <div id="grid"></div>
- <footer><span>버튼을 끌어 위치를 바꾸거나 빈칸을 선택하세요.</span><button id="undo" class="ghost">↶ 변경 취소</button></footer>
+ <footer><span id="tip"></span><button id="undo" class="ghost">↶ 변경 취소</button></footer>
  </section>
- <aside><div class="split"><h2 id="editTitle">버튼 편집</h2><span id="position"></span></div>
+ <aside id="groupHelp" hidden><h2></h2><p></p></aside>
+ <aside id="form"><div class="split"><h2 id="editTitle">버튼 편집</h2><span id="position"></span></div>
  <label for="name">버튼 이름</label><input id="name" maxlength="24" placeholder="이름 입력">
  <label for="kind">동작</label><select id="kind">
  <option value="web">웹사이트 · 유튜브</option><option value="app">프로그램 실행</option>
@@ -167,19 +176,19 @@ function menus() {
   $('count').textContent='버튼 '+page().filter(Boolean).length+'개  /  15칸';
 }
 function trim(items) {while(items.length && !items.at(-1))items.pop()}
-function tile(i) {
-  const b=$('grid').children[i],item=page()[i];
-  b.className='tile'+(i===index?' selected':'');
+function tile(i,item=page()[i],source='') {
+  const b=$('grid').children[i],selected=!source&&i===index;
+  b.className='tile'+(selected?' selected':'');
   b.style.background=''; b.style.color='';
-  b.setAttribute('aria-pressed',i===index);
-  b.title=(i+1)+'번 · '+(item?item[0]:'빈칸');
+  b.setAttribute('aria-pressed',selected);
+  b.title=(source||(i+1)+'번')+' · '+(item?item[0]:'빈칸');
   if(!item){b.classList.add('empty');b.textContent='+';return}
   b.innerHTML='<em></em><strong></strong><span></span>';
-  b.firstChild.textContent=String(i+1).padStart(2,'0');
+  b.firstChild.textContent=source||String(i+1).padStart(2,'0');
   b.lastChild.textContent=item[0]||'이름 입력';
   b.children[1].textContent=item[1];
   if(item[2]==='page')b.classList.add('link');
-  else if(current==='홈'&&i>=5)b.classList.add('media');
+  else if(!source&&current==='홈'&&i>=5)b.classList.add('media');
   if(item[4]){
     const n=parseInt(item[4].slice(1),16);
     b.style.background=item[4];
@@ -213,7 +222,54 @@ function select(i) {
   if(kind==='page')$('dest').value=target;
   color=bg||'';paint();targets();
 }
+const categories={home:'⌂ 홈',app:'앱',web:'웹',keys:'단축키',folder:'폴더',page:'메뉴',display:'화면 조절'};
+for(const [key,label] of Object.entries(categories)){
+  btn($('tabs'),label,()=>key==='home'?openPage('홈'):showGroup(key)).dataset.key=key;
+}
+function view(key,group){
+  for(const tab of $('tabs').children)tab.setAttribute('aria-pressed',tab.dataset.key===key);
+  $('grid').classList.toggle('group',group);
+  $('form').hidden=group;$('groupHelp').hidden=!group;
+  $('tip').textContent=group?'왼쪽 메뉴에서 원본 배치로 돌아갈 수 있습니다.':'버튼을 끌어 위치를 바꾸거나 빈칸을 선택하세요.';
+}
+function showGroup(key,start=0){
+  view(key,true);
+  $('rename').hidden=$('remove').hidden=true;
+  $('menus').querySelector('.chosen')?.classList.remove('chosen');
+  const grid=$('grid'),rows=[];
+  grid.replaceChildren();
+  const menu=key==='page',display=key==='display';
+  for(const [name,items] of Object.entries(pages)){
+    if(menu){
+      if(name!=='홈')rows.push({name,i:0,item:[name,'▤','page'],source:items.filter(Boolean).length+'개'});
+    }else items.forEach((item,i)=>{
+      if(item?.[2]===key)rows.push({name,i,item,source:name+' · '+(i+1)});
+    });
+  }
+  $('title').textContent=categories[key];
+  $('count').textContent=display?'iPad 고정 기능':(menu?'메뉴 ':'버튼 ')+rows.length+'개';
+  $('groupHelp').firstElementChild.textContent=display?'화면 조절':menu?'메뉴 편집':'카테고리 편집';
+  $('groupHelp').lastElementChild.textContent=display?'밝기와 감마는 iPad에서 직접 조절합니다. 이 화면의 구성은 고정되어 있습니다.':
+    menu?'메뉴를 선택하면 해당 메뉴의 배치와 이름을 편집할 수 있습니다.':
+    '버튼을 선택하면 원본 메뉴의 해당 칸이 열립니다. 추가하려면 왼쪽 메뉴에서 빈칸을 선택하고 동작을 지정하세요. 저장하면 종류에 따라 자동으로 분류됩니다.';
+  if(!rows.length){
+    const p=document.createElement('p');
+    p.textContent=display?'☀ 모니터 밝기　 · 　◐ 감마 보정':'등록된 항목이 없습니다.';
+    grid.append(p);return;
+  }
+  const limit=rows.length>15?14:15;
+  rows.slice(start,start+limit).forEach(({name,i,item,source},j)=>{
+    btn(grid,'',()=>openPage(name,i));tile(j,item,source);
+  });
+  if(limit===14){
+    const next=start+14<rows.length?start+14:0;
+    $('count').textContent+=' · '+(start/14+1)+' / '+Math.ceil(rows.length/14);
+    btn(grid,next?'다음 페이지 →':'처음으로',()=>showGroup(key,next)).className='tile';
+  }
+}
 function openPage(key,i=0) {
+  view(key==='홈'?'home':'page',false);
+  $('grid').replaceChildren(...slots);
   current=key;$('title').textContent=current;
   $('rename').hidden=$('remove').hidden=current==='홈';
   menus();select(i);changed();
@@ -273,6 +329,7 @@ for(let i=0;i<15;i++){
   };
   b.onpointercancel=()=>{drag?.to?.classList.remove('drop');drag=null};
 }
+const slots=Array.from($('grid').children);
 $('browse').onclick=async()=>{
   const path=await api.browse($('kind').value);
   if(!path)return;
@@ -286,8 +343,10 @@ $('delete').onclick=async()=>{
   }
 };
 async function menuName(rename){
+  const standalone=$('form').hidden;
   const slot=page().length<15||page().includes(null)?Array.from({length:15},(_,i)=>i).find(i=>!page()[i]):index;
   const msg=rename?'연결된 메뉴 버튼의 대상도 함께 변경됩니다.':
+    standalone?'상단 메뉴 그룹에 추가합니다. 기존 버튼은 유지됩니다.':
     page()[slot]?'빈칸이 없어 '+(slot+1)+'번 ‘'+page()[slot][0]+'’ 버튼을 새 메뉴 링크로 교체합니다.':
     '현재 메뉴의 '+(slot+1)+'번 칸에 새 메뉴로 이동하는 버튼이 생깁니다.';
   const name=await ask(rename?'메뉴 이름 변경':'새 메뉴',msg,rename?'변경':'만들기',rename?current:'');
@@ -302,7 +361,8 @@ async function menuName(rename){
       }
     }
   }else{
-    page()[slot]=[name,'▦','page',name];pages[name]=[];
+    if(!standalone)page()[slot]=[name,'▦','page',name];
+    pages[name]=[];
   }
   openPage(name);
 }

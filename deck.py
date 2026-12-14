@@ -27,7 +27,8 @@ SPEAKER = '스피커(Sound BlasterX AE-5 Plus)'
 muted_by_deck = set()
 
 
-def speaker_volume(command):
+def speaker_volume(command, level=None):
+    reply = 'level' if level is not None else 'volume'
     devices = AudioUtilities.GetAllDevices(EDataFlow.eRender.value, DEVICE_STATE.ACTIVE.value)
     matches = [d for d in devices if d.FriendlyName == SPEAKER]
     if len(matches) != 1:
@@ -50,25 +51,25 @@ def speaker_volume(command):
         for key, volume in restore.items():
             volume.SetMute(False, None)
             muted_by_deck.remove(key)
-        return '음소거 해제'
+        return ['음소거 해제']
     if not active:
-        return '재생 앱 없음'
+        return ['재생 앱 없음'] if command == 'MUTE' else ['재생 앱 없음', reply, None]
     audible = {k: v for k, v in active.items() if not v.GetMute()}
     if command == 'MUTE':
         for key, volume in (audible or active).items():
             volume.SetMute(bool(audible), None)
             if audible:
                 muted_by_deck.add(key)
-        return '앱 음소거' if audible else '음소거 해제'
+        return ['앱 음소거' if audible else '음소거 해제']
     if not audible:
-        return '앱 음소거'
+        return ['앱 음소거', reply, None]
     step = 5 if command == 'UPVOL' else -5
     levels = []
     for volume in audible.values():
-        level = round(volume.GetMasterVolume() * 100) + step
-        volume.SetMasterVolume(max(0, min(100, level)) / 100, None)
+        target = level if level is not None else round(volume.GetMasterVolume() * 100) + step
+        volume.SetMasterVolume(max(0, min(100, target)) / 100, None)
         levels.append(round(volume.GetMasterVolume() * 100))
-    return f'앱 {levels[0]}%' if len(levels) == 1 else f'앱 {len(levels)}개 {step:+}%'
+    return [f'앱 {max(levels)}%', reply, max(levels)]
 
 
 def action(kind, target):
@@ -103,7 +104,11 @@ def dispatch(event, buttons, monitor):
     key, value = event
     if key == 'tap' and type(value) is int and 0 <= value < len(buttons):
         name, _, kind, target = buttons[value]
-        return [action(kind, target) or name]
+        return action(kind, target) or [name]
+    if key == 'volume' and type(value) is int and 0 <= value <= 100 and any(
+        b[2] == 'keys' and b[3].strip().upper() in ('UPVOL', 'DOWNVOL') for b in buttons
+    ):
+        return speaker_volume('SET', value)
     if key in ('brightness', 'gamma') and key in monitor.start:
         if value == 'reset':
             value = monitor.start[key]

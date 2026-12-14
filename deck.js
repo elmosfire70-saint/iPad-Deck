@@ -30,7 +30,13 @@
     'article{width:100%;height:calc(50% - 20px);background:#182334;border-radius:20px;margin:10px 0;padding:3vw;justify-content:space-between}',
     'article button{height:11vh;min-width:8vw;font-size:4vh}article button:last-child{font-size:2.7vh;padding:1vw}',
     'label{width:17vw;font-weight:600}label strong{font-size:5vh;color:#70ebce;margin:1vh 0}',
-    'input{width:32vw;height:12vh}input::-webkit-slider-thumb{transform:scale(1.35)}'
+    'input{width:32vw;height:12vh}input::-webkit-slider-thumb{transform:scale(1.35)}',
+    '#volumeBox{position:fixed;top:16%;left:12%;width:76%;display:flex;align-items:center;padding:16px 22px;background:#162638;border:1px solid #59988f;border-radius:22px;box-shadow:0 12px 36px #0009;z-index:2}',
+    '#volumeBox label{width:auto;font-size:2.1vw}#volumeBox b{min-width:8vw;text-align:center;color:#70ebce;font-size:3vw}',
+    '#volumeBox button{height:48px;width:48px;font-size:28px;margin-left:10px}',
+    '#volumeBox input{-webkit-appearance:none;flex:1;min-width:0;height:60px;margin:0 2vw;background:transparent}',
+    '#volumeBox input::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:#415770}',
+    '#volumeBox input::-webkit-slider-thumb{-webkit-appearance:none;width:38px;height:38px;margin-top:-14px;border-radius:50%;background:#70ebce;transform:none;box-shadow:0 2px 8px #0006}'
   ].join(''));
   var header = el(body, 'header'), home = el(header, 'button', '⌂  홈');
   var groups = {app: [], web: [], keys: [], folder: [], page: []};
@@ -65,8 +71,36 @@
       status.textContent = '연결 확인';
       return;
     }
+    // 손가락 이동 중에는 아직 전송하지 않은 마지막 음량만 교체한다.
+    if (key === 'volume' && queue.length && queue[queue.length-1][0] === key) queue.pop();
     queue.push([key, value]);
   }
+  var box = el(body, 'div'), volumeLabel = el(box, 'label', '앱 음량');
+  var volume = el(box, 'input'), readout = el(box, 'b'), close = el(box, 'button', '×');
+  var hideTimer, dragging = false;
+  box.id = 'volumeBox';
+  volume.type = 'range';
+  volumeLabel.htmlFor = volume.id = 'volume';
+  volume.min = 0; volume.max = 100; volume.step = 1;
+  close.setAttribute('aria-label', '음량 창 닫기');
+  function hideVolume() {
+    clearTimeout(hideTimer);
+    dragging = false;
+    box.style.display = 'none';
+  }
+  function scheduleHide() {
+    clearTimeout(hideTimer);
+    if (!dragging) hideTimer = setTimeout(hideVolume, 4000);
+  }
+  click(close, hideVolume);
+  volume.ontouchstart = function () { dragging = true; clearTimeout(hideTimer); };
+  volume.ontouchend = volume.ontouchcancel = function () { dragging = false; scheduleHide(); };
+  volume.oninput = volume.onchange = function (e) {
+    if (!e.isTrusted) return;
+    readout.textContent = volume.value+'%';
+    push('volume', +volume.value);
+    scheduleHide();
+  };
   function control(key, name, step) {
     var row = el(area, 'article'), label = el(row, 'label', name);
     if (!settings[key]) { el(row, 'span', '지원되지 않음'); return; }
@@ -90,6 +124,7 @@
     click(reset, function () { push(key, 'reset'); });
   }
   function page(name, group, offset) {
+    hideVolume();
     active = name;
     window.deckPage = name;
     var selected = group || (name === '홈' ? 'home' : name === '화면 조절' ? 'display' : 'page');
@@ -134,14 +169,22 @@
   window.deckPoll = function (reply) {
     last = Date.now();
     if (reply.length) status.textContent = '● '+reply[0];
-    if (reply.length === 3) {
+    if (reply[1] === 'volume' || reply[1] === 'level') {
+      if (reply[1] === 'volume') box.style.display = 'flex';
+      if (!dragging && !queue.some(function (item) { return item[0] === 'volume'; })) {
+        volume.disabled = reply[2] === null;
+        volume.value = reply[2] === null ? 0 : reply[2];
+        readout.textContent = volume.disabled ? reply[0] : volume.value+'%';
+      }
+      scheduleHide();
+    } else if (reply.length === 3) {
       settings[reply[1]][2] = reply[2];
       if (active === '화면 조절') controls[reply[1]](reply[2]);
-    }
+    } else if (reply.length) hideVolume();
     return queue.shift() || [];
   };
   window.deckTimer = setInterval(function () {
-    if (Date.now()-last > 3000) { queue = []; status.textContent = 'USB 끊김'; }
+    if (Date.now()-last > 3000) { queue = []; hideVolume(); status.textContent = 'USB 끊김'; }
   }, 1000);
   page(Object.prototype.hasOwnProperty.call(pages, window.deckPage) ? window.deckPage : '홈');
   return true;

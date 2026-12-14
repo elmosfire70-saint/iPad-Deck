@@ -226,12 +226,22 @@ class DeckTest(unittest.TestCase):
         sessions = speaker.AudioSessionManager.GetSessionEnumerator.return_value
         sessions.GetCount.return_value = 4
         with patch.object(deck.AudioUtilities, 'GetAllDevices', return_value=[hdmi, speaker]) as outputs, \
-                patch.object(deck, 'AudioSession', side_effect=[playing, paused, system, muted] * 5), \
+                patch.object(deck, 'AudioSession', side_effect=[playing, paused, system, muted] * 8), \
                 patch('win32api.keybd_event') as key:
             volume.SetMasterVolume.side_effect = lambda v, _: setattr(volume.GetMasterVolume, 'return_value', v)
             volume.SetMute.side_effect = lambda v, _: setattr(volume.GetMute, 'return_value', v)
-            self.assertEqual(deck.dispatch(['tap', 0], [['-', '-', 'keys', 'DOWNVOL']], None), ['앱 95%'])
-            self.assertEqual(deck.action('keys', 'UPVOL'), '앱 100%')
+            buttons = [['-', '-', 'keys', 'DOWNVOL'], ['+', '+', 'keys', 'UPVOL']]
+            for bad in [-1, 101, 2.5, True, '50']:
+                with self.assertRaises(ValueError):
+                    deck.dispatch(['volume', bad], buttons, None)
+            with self.assertRaises(ValueError):
+                deck.dispatch(['volume', 50], [], None)
+            self.assertEqual(deck.dispatch(['tap', 0], buttons, None), ['앱 95%', 'volume', 95])
+            self.assertEqual(deck.dispatch(['tap', 1], buttons, None), ['앱 100%', 'volume', 100])
+            for level in [0, 37, 100]:
+                self.assertEqual(deck.dispatch(['volume', level], buttons, None),
+                                 [f'앱 {level}%', 'level', level])
+                self.assertAlmostEqual(volume.GetMasterVolume(), level / 100)
             self.assertEqual(speaker.volume_percent, 46)
             deck.action('keys', 'MUTE')
             self.assertTrue(volume.GetMute())
@@ -244,7 +254,7 @@ class DeckTest(unittest.TestCase):
             hdmi.AudioSessionManager.GetSessionEnumerator.assert_not_called()
             speaker.EndpointVolume.SetMute.assert_not_called()
             muted.State = 0
-            self.assertEqual(deck.action('keys', 'UPVOL'), '재생 앱 없음')
+            self.assertEqual(deck.dispatch(['tap', 1], buttons, None), ['재생 앱 없음', 'volume', None])
             outputs.return_value = [hdmi]
             with self.assertRaises(OSError):
                 deck.action('keys', 'UPVOL')

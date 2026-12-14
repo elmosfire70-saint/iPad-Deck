@@ -1,13 +1,17 @@
 # USB로 받은 버튼 번호를 로컬 설정에 등록된 Windows 동작으로 변환한다.
 import asyncio
+import ctypes
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
 import win32api
+import win32com.client
 import win32con
 import win32event
+from pywintypes import com_error
 from pymobiledevice3.exceptions import ConnectionTerminatedError, NoDeviceConnectedError, PyMobileDevice3Exception
 from pymobiledevice3.usbmux import select_device
 
@@ -104,15 +108,50 @@ def status(message):
     print(line, flush=True)
 
 
-async def wait_for_usb():
+def restart_missing_ipad():
+    # 관리자 권한으로 등록한 고정 장치 작업만 호출한다.
+    scheduler = win32com.client.Dispatch('Schedule.Service')
+    scheduler.Connect()
+    task = scheduler.GetFolder('\\').GetTask('iPad Deck USB Recovery')
+    actions = task.Definition.Actions
+    action = actions.Item(1)
+    match = re.fullmatch(r'"(USB\\VID_05AC&PID_12AB\\[A-Za-z0-9-]+)"',
+                         action.Arguments)
+    utility = Path(os.environ['ProgramFiles']) / 'iPadDeckUsbRecovery.exe'
+    if not match or actions.Count != 1 or Path(action.Path) != utility:
+        return False
+    node = ctypes.c_ulong()
+    if ctypes.windll.cfgmgr32.CM_Locate_DevNodeW(ctypes.byref(node), match[1], 0) != 0:
+        return False
+    task.Run(None)
+    return True
+
+
+async def wait_for_usb(startup=False):
     # Windows에서는 이미 연결된 장치의 Listen 알림이 늦게 도착할 수 있다.
-    absent = False
-    while not await asyncio.wait_for(select_device(connection_type='USB'), 2):
-        if not absent:
+    misses = 0
+    while True:
+        try:
+            if await asyncio.wait_for(select_device(connection_type='USB'), 2):
+                return misses > 0
+        except (OSError, EOFError, PyMobileDevice3Exception):
+            if not startup:
+                raise
+            # Apple 서비스가 시작 중이면 빈 목록으로 판단하지 않는다.
+            misses = 0
+            await asyncio.sleep(1)
+            continue
+        misses += 1
+        if misses == 1:
             status('Waiting: USB')
-        absent = True
+        if startup and misses == 31:
+            startup = False
+            try:
+                if restart_missing_ipad():
+                    status('USB recovery requested')
+            except (com_error, OSError) as exc:
+                status(f'Waiting: USB recovery unavailable ({type(exc).__name__})')
         await asyncio.sleep(0.5)
-    return absent
 
 
 async def serve():
@@ -120,13 +159,16 @@ async def serve():
     values = monitor.start.copy()
     previous = None
     detected = None
+    startup = True
     clock = asyncio.get_running_loop().time
     try:
         while True:
             opening = None
             try:
                 if detected is None:
-                    newly_attached = await wait_for_usb()
+                    first_wait = startup
+                    startup = False
+                    newly_attached = await wait_for_usb(first_wait)
                     detected = clock()
                     previous = None
                     status('USB detected')

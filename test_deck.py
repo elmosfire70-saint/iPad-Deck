@@ -98,6 +98,37 @@ class DeckTest(unittest.TestCase):
         status.assert_called_once_with('Waiting: USB')
         sleep.assert_awaited_once_with(0.5)
 
+    def test_boot_recovery(self):
+        for responses, startup, expected in [
+            ([], True, 0), ([None] * 30, True, 0), ([None] * 31, True, 1),
+            ([None] * 70, True, 1), ([None] * 70, False, 0),
+            ([None] * 30 + [ConnectionRefusedError(), None], True, 0),
+        ]:
+            with patch.object(deck, 'status'), patch('asyncio.sleep'), \
+                    patch.object(deck, 'select_device', side_effect=responses + [Mock()]), \
+                    patch.object(deck, 'restart_missing_ipad') as restart:
+                asyncio.run(deck.wait_for_usb(startup))
+                self.assertEqual(restart.call_count, expected)
+
+    def test_recovery_target(self):
+        with patch('win32com.client.Dispatch') as scheduler, \
+                patch('ctypes.windll.cfgmgr32.CM_Locate_DevNodeW') as locate:
+            task = scheduler.return_value.GetFolder.return_value.GetTask.return_value
+            actions = task.Definition.Actions
+            actions.Count = 1
+            action = actions.Item.return_value
+            action.Path = str(Path(deck.os.environ['ProgramFiles']) / 'iPadDeckUsbRecovery.exe')
+            action.Arguments = r'"USB\OTHER\1234"'
+            self.assertFalse(deck.restart_missing_ipad())
+            locate.assert_not_called()
+            action.Arguments = r'"USB\VID_05AC&PID_12AB\1234"'
+            locate.return_value = 13
+            self.assertFalse(deck.restart_missing_ipad())
+            task.Run.assert_not_called()
+            locate.return_value = 0
+            self.assertTrue(deck.restart_missing_ipad())
+            task.Run.assert_called_once_with(None)
+
     def test_reconnect(self):
         attempts = [ConnectionResetError(), SystemExit('Open Safari'), None]
 
@@ -113,7 +144,7 @@ class DeckTest(unittest.TestCase):
                 patch.object(deck, 'run', side_effect=asyncio.CancelledError) as run:
             with self.assertRaises(asyncio.CancelledError):
                 asyncio.run(deck.serve())
-            self.assertEqual(wait.await_count, 2)
+            self.assertEqual([c.args for c in wait.await_args_list], [(True,), (False,)])
             self.assertEqual([c.args[0] for c in sleep.await_args_list], [0.5, 2, 0.5])
             run.assert_awaited_once()
             monitor.return_value.close.assert_called_once()

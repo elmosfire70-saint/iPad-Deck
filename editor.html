@@ -39,8 +39,7 @@ nav h2{font-size:13px;color:var(--muted);margin:0 9px 14px}
 #menus button{width:100%;border:0;background:none;justify-content:flex-start;text-align:left;height:44px;color:#cad2e0;padding:0 10px;margin-bottom:5px}
 #menus button:hover{background:#242c38}
 #menus button.chosen{color:var(--mint);background:#1c3936}
-#menus span{overflow:hidden;text-overflow:ellipsis}
-#menus b{font:18px 'Segoe UI Symbol';width:20px;text-align:center}
+#storage{width:clamp(90px,10vw,160px)}
 #menus small{margin-left:auto;font-family:Consolas}
 #newPage{border:1px dashed #465263;padding:0 8px;margin-top:7px}
 .notebox{margin-top:auto;padding:28px 7px 0}
@@ -95,12 +94,12 @@ dialog .row{margin-top:22px;justify-content:flex-end}
  <div class="row"><span id="state">불러오는 중</span><button id="backup">↓ 설정 백업</button><button id="restore">↺ 복원</button><button class="primary" id="save" disabled>저장 및 적용</button></div>
 </header>
 <main>
- <nav><h2>메뉴</h2><div id="menus"></div><button id="newPage" class="ghost">＋ 메뉴 추가</button>
+ <nav><h2>카테고리</h2><div id="menus"></div><button id="newPage" class="ghost">＋ 메뉴 추가</button>
  <div class="notebox"><strong>iPad에 반영하기</strong><p class="hint">저장하면 연결된 화면에 바로 적용됩니다. 연결 전이라면 다음에 연결할 때 적용됩니다.</p></div></nav>
  <section>
  <div id="tabs" role="group" aria-label="iPad 카테고리"></div>
  <div class="split"><div style="min-width:0"><h1 id="title"></h1><small id="count"></small></div>
- <div class="bar"><button id="rename" class="ghost">이름 변경</button><button id="remove" class="ghost danger">메뉴 삭제</button><span id="size">5 × 3</span></div></div>
+ <div class="bar"><select id="storage" aria-label="새 버튼을 저장할 메뉴" hidden></select><button id="add" hidden>＋ 버튼 추가</button><button id="rename" class="ghost">이름 변경</button><button id="remove" class="ghost danger">메뉴 삭제</button><span id="size">5 × 3</span></div></div>
  <div id="grid"></div>
  <footer><span id="tip"></span><button id="undo" class="ghost">↶ 변경 취소</button></footer>
  </section>
@@ -164,23 +163,18 @@ function changed() {
   $('save').disabled=$('undo').disabled=!dirty;
 }
 function menus() {
-  $('menus').replaceChildren();
-  for(const key of Object.keys(pages)){
-    const b=btn($('menus'),'',()=>openPage(key));
-    b.innerHTML='<b></b><span></span><small></small>';
-    b.firstChild.textContent=key==='홈'?'⌂':'▦';
-    b.children[1].textContent=key; b.title=key;
-    b.lastChild.textContent=pages[key].filter(Boolean).length;
-    if(key===current)b.className='chosen';
-  }
-  $('count').textContent='버튼 '+page().filter(Boolean).length+'개  /  15칸';
+  const counts={home:pages['홈'].filter(Boolean).length,page:Object.keys(pages).length-1,display:'',app:0,web:0,keys:0,folder:0};
+  for(const items of Object.values(pages))for(const item of items)
+    if(item&&item[2]!=='page')counts[item[2]]++;
+  for(const b of $('menus').children)b.lastChild.textContent=counts[b.dataset.key];
+  if(!groupKey)$('count').textContent='버튼 '+page().filter(Boolean).length+'개  /  15칸';
 }
 function trim(items) {while(items.length && !items.at(-1))items.pop()}
 function tile(i,item=page()[i],source='') {
-  const b=$('grid').children[i],selected=!source&&i===index;
+  const b=$('grid').children[i],selected=source?groupKey&&i===selectedTile:i===index;
   b.className='tile'+(selected?' selected':'');
   b.style.background=''; b.style.color='';
-  b.setAttribute('aria-pressed',selected);
+  b.setAttribute('aria-pressed',!!selected);
   b.title=(source||(i+1)+'번')+' · '+(item?item[0]:'빈칸');
   if(!item){b.classList.add('empty');b.textContent='+';return}
   b.innerHTML='<em></em><strong></strong><span></span>';
@@ -208,12 +202,13 @@ function paint() {
 }
 function select(i) {
   index=i;
-  for(let j=0;j<15;j++)tile(j);
+  if(!groupKey)for(let j=0;j<15;j++)tile(j);
   const item=page()[i];
   $('position').textContent=String(i+1).padStart(2,'0')+' / 15';
   $('editTitle').textContent=item?'버튼 편집':'새 버튼';
   $('delete').disabled=!item;
-  const [name,icon,kind,target,bg]=item||['','◎','web',''];
+  const initial=groupKey||'web';
+  const [name,icon,kind,target,bg]=item||['',types[initial][3],initial,''];
   $('name').value=name;$('icon').value=icon;$('kind').value=kind;
   $('target').value=kind==='page'?'':target;
   $('dest').replaceChildren();
@@ -223,19 +218,44 @@ function select(i) {
   color=bg||'';paint();targets();
 }
 const categories={home:'⌂ 홈',app:'앱',web:'웹',keys:'단축키',folder:'폴더',page:'메뉴',display:'화면 조절'};
+let groupKey,selectedTile;
 for(const [key,label] of Object.entries(categories)){
-  btn($('tabs'),label,()=>key==='home'?openPage('홈'):showGroup(key)).dataset.key=key;
+  const go=()=>key==='home'?openPage('홈'):showGroup(key);
+  btn($('tabs'),label,go).dataset.key=key;
+  const side=btn($('menus'),label,go);
+  side.dataset.key=key;side.append(document.createElement('small'));
 }
 function view(key,group){
-  for(const tab of $('tabs').children)tab.setAttribute('aria-pressed',tab.dataset.key===key);
+  groupKey=group&&key!=='page'&&key!=='display'?key:null;
+  for(const tab of document.querySelectorAll('[data-key]')){
+    tab.classList.toggle('chosen',tab.dataset.key===key);
+    tab.setAttribute('aria-pressed',tab.dataset.key===key);
+  }
+  $('storage').hidden=$('add').hidden=!groupKey;
   $('grid').classList.toggle('group',group);
   $('form').hidden=group;$('groupHelp').hidden=!group;
-  $('tip').textContent=group?'왼쪽 메뉴에서 원본 배치로 돌아갈 수 있습니다.':'버튼을 끌어 위치를 바꾸거나 빈칸을 선택하세요.';
+  $('tip').textContent=group?'':'버튼을 끌어 위치를 바꾸거나 빈칸을 선택하세요.';
 }
-function showGroup(key,start=0){
+function editGroupItem(name,i,j){
+  current=name;selectedTile=j;
+  $('form').hidden=false;$('groupHelp').hidden=true;
+  Array.from($('grid').children).forEach((b,k)=>{
+    b.classList.toggle('selected',k===j);b.setAttribute('aria-pressed',k===j);
+  });
+  $('tip').textContent='원본 위치 · '+name+' / '+(i+1)+'번';
+  select(i);
+}
+$('add').onclick=()=>{
+  const name=$('storage').value;
+  const i=Array.from({length:15},(_,n)=>n).find(n=>!pages[name][n]);
+  if(i===undefined)return notify('빈칸이 있는 메뉴를 선택하거나 메뉴를 추가하세요.');
+  editGroupItem(name,i,-1);$('name').focus();
+};
+function showGroup(key,start=0,keep=-1){
   view(key,true);
+  selectedTile=keep;
+  menus();
   $('rename').hidden=$('remove').hidden=true;
-  $('menus').querySelector('.chosen')?.classList.remove('chosen');
   const grid=$('grid'),rows=[];
   grid.replaceChildren();
   const menu=key==='page',display=key==='display';
@@ -248,10 +268,20 @@ function showGroup(key,start=0){
   }
   $('title').textContent=categories[key];
   $('count').textContent=display?'iPad 고정 기능':(menu?'메뉴 ':'버튼 ')+rows.length+'개';
-  $('groupHelp').firstElementChild.textContent=display?'화면 조절':menu?'메뉴 편집':'카테고리 편집';
+  if(groupKey){
+    $('storage').replaceChildren();
+    for(const name of Object.keys(pages)){
+      const opt=new Option(name,name);
+      opt.disabled=pages[name].filter(Boolean).length===15;
+      $('storage').add(opt);
+      if(!opt.disabled&&name===categories[key])opt.selected=true;
+    }
+    $('add').disabled=!$('storage').value;
+  }
+  $('groupHelp').firstElementChild.textContent=display?'화면 조절':menu?'메뉴 편집':'버튼 추가';
   $('groupHelp').lastElementChild.textContent=display?'밝기와 감마는 iPad에서 직접 조절합니다. 이 화면의 구성은 고정되어 있습니다.':
     menu?'메뉴를 선택하면 해당 메뉴의 배치와 이름을 편집할 수 있습니다.':
-    '버튼을 선택하면 원본 메뉴의 해당 칸이 열립니다. 추가하려면 왼쪽 메뉴에서 빈칸을 선택하고 동작을 지정하세요. 저장하면 종류에 따라 자동으로 분류됩니다.';
+    '저장할 메뉴를 선택하고 버튼 추가를 누르세요. 빈칸이 없으면 메뉴를 추가하세요.';
   if(!rows.length){
     const p=document.createElement('p');
     p.textContent=display?'☀ 모니터 밝기　 · 　◐ 감마 보정':'등록된 항목이 없습니다.';
@@ -259,12 +289,18 @@ function showGroup(key,start=0){
   }
   const limit=rows.length>15?14:15;
   rows.slice(start,start+limit).forEach(({name,i,item,source},j)=>{
-    btn(grid,'',()=>openPage(name,i));tile(j,item,source);
+    btn(grid,'',()=>menu?openPage(name,i):editGroupItem(name,i,j));tile(j,item,source);
   });
   if(limit===14){
     const next=start+14<rows.length?start+14:0;
     $('count').textContent+=' · '+(start/14+1)+' / '+Math.ceil(rows.length/14);
     btn(grid,next?'다음 페이지 →':'처음으로',()=>showGroup(key,next)).className='tile';
+  }
+  if(groupKey&&keep<0)grid.firstChild.click();
+  if(keep>=0){
+    $('form').hidden=false;$('groupHelp').hidden=true;
+    $('tip').textContent='원본 위치 · '+current+' / '+(index+1)+'번';
+    $('editTitle').textContent='버튼 편집';
   }
 }
 function openPage(key,i=0) {
@@ -282,11 +318,26 @@ function edit() {
   if(color)row.push(color);
   page()[index]=row;
   $('delete').disabled=false;
-  tile(index);menus();changed();
+  if(groupKey){
+    if(kind!==groupKey||selectedTile===-1){
+      const all=Object.values(pages).flat().filter(item=>item?.[2]===kind);
+      const pos=all.indexOf(row);
+      if(kind==='page')openPage(current,index);
+      else{
+        const focused=document.activeElement;
+        const start=all.length>15?Math.floor(pos/14)*14:0;
+        showGroup(kind,start,pos-start);
+        focused.focus();
+      }
+    }else{
+      tile(selectedTile,row,current+' · '+(index+1));
+    }
+  }else tile(index);
+  menus();changed();
 }
 for(const id of ['name','icon','target','dest'])$(id).oninput=edit;
 $('kind').onchange=()=>{
-  const old=page()[index]?.[2]||'web';
+  const old=page()[index]?.[2]||groupKey||'web';
   if($('icon').value===types[old][3])$('icon').value=types[$('kind').value][3];
   $('target').value='';targets();edit();
 };
@@ -339,11 +390,12 @@ $('browse').onclick=async()=>{
 };
 $('delete').onclick=async()=>{
   if(await ask('버튼 삭제',(index+1)+'번 버튼을 비울까요?','삭제')){
-    page()[index]=null;trim(page());openPage(current,index);
+    page()[index]=null;trim(page());
+    if(groupKey){showGroup(groupKey);changed()}else openPage(current,index);
   }
 };
 async function menuName(rename){
-  const standalone=$('form').hidden;
+  const standalone=$('grid').classList.contains('group');
   const slot=page().length<15||page().includes(null)?Array.from({length:15},(_,i)=>i).find(i=>!page()[i]):index;
   const msg=rename?'연결된 메뉴 버튼의 대상도 함께 변경됩니다.':
     standalone?'상단 메뉴 그룹에 추가합니다. 기존 버튼은 유지됩니다.':

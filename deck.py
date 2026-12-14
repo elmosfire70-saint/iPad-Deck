@@ -11,26 +11,11 @@ import win32event
 from pymobiledevice3.exceptions import ConnectionTerminatedError, NoDeviceConnectedError, PyMobileDevice3Exception
 from pymobiledevice3.usbmux import select_device
 
+from layout import CONFIG, codes, prepare, read_layout
 from monitor import Monitor
 from usb_test import connect
 
 ROOT = Path(__file__).parent
-KEYS = dict(CTRL=17, ALT=18, SHIFT=16, WIN=91, TAB=9, ESC=27, ENTER=13,
-            MUTE=173, DOWNVOL=174, UPVOL=175, NEXT=176, PREV=177, PLAY=179)
-KEYS.update({f'F{i}': 111 + i for i in range(1, 13)})
-
-
-def codes(combo):
-    result = []
-    for key in combo.upper().split('+'):
-        key = key.strip()
-        if len(key) == 1 and key.isascii() and key.isalnum():
-            result.append(ord(key))
-        elif key in KEYS:
-            result.append(KEYS[key])
-        else:
-            raise ValueError('단축키 설정 확인')
-    return result
 
 
 def action(kind, target):
@@ -48,7 +33,10 @@ def action(kind, target):
     elif kind == 'web' and target.startswith(('https://', 'http://')):
         os.startfile(target)
     elif kind == 'folder':
-        os.startfile(Path.home() / target)
+        folder = Path.home() / target
+        if not folder.is_dir():
+            raise ValueError('폴더를 찾을 수 없습니다.')
+        os.startfile(folder)
     else:
         raise ValueError('버튼 설정 확인')
 
@@ -70,25 +58,27 @@ def dispatch(event, buttons, monitor):
 
 
 async def run(evaluate, monitor, values, opening, detected):
-    pages = json.loads((ROOT / 'buttons.json').read_text(encoding='utf-8'))
-    buttons = []
-    for entries in pages.values():
-        for index, item in enumerate(entries):
-            if item[2] != 'page':
-                if item[2] == 'keys':
-                    codes(item[3])
-                buttons.append(item)
-                entries[index] = [item[0], item[1], 'tap', len(buttons)-1]
-    settings = {k: [*monitor.limits(k), v] for k, v in values.items()}
+    seq, feedback = 1, []
+    loaded = None
     js = (ROOT / 'deck.js').read_text(encoding='utf-8')
-    args = json.dumps([pages, settings], ensure_ascii=False)
-    if await evaluate(1, js + '.apply(null,' + args + ')') is not True:
-        raise SystemExit('Reload about:blank')
-    opening.reschedule(None)
-    elapsed = asyncio.get_running_loop().time() - detected
-    status(f'USB connected ({elapsed:.2f}s)')
-    seq, feedback = 2, []
     while True:
+        revision = CONFIG.stat().st_mtime_ns
+        if revision != loaded:
+            pages = read_layout(CONFIG)
+            buttons = prepare(pages)
+            settings = {k: [*monitor.limits(k), v] for k, v in values.items()}
+            args = json.dumps([pages, settings], ensure_ascii=False)
+            if await evaluate(seq, js + '.apply(null,' + args + ')') is not True:
+                raise SystemExit('Reload about:blank')
+            if loaded is None:
+                opening.reschedule(None)
+                elapsed = asyncio.get_running_loop().time() - detected
+                status(f'USB connected ({elapsed:.2f}s)')
+            else:
+                status('USB connected · layout updated')
+            loaded = revision
+            seq += 1
+            feedback = []
         expr = "location.href==='about:blank' && window.deckPoll(" + json.dumps(feedback) + ")"
         event = await evaluate(seq, expr)
         if not isinstance(event, list):
@@ -150,7 +140,7 @@ async def serve():
                         await run(evaluate, monitor, values, opening, detected)
 
                     await connect(ready)
-            except (OSError, EOFError, PyMobileDevice3Exception, SystemExit) as exc:
+            except (OSError, ValueError, EOFError, PyMobileDevice3Exception, SystemExit) as exc:
                 if isinstance(exc, (ConnectionError, EOFError, NoDeviceConnectedError, ConnectionTerminatedError)) or (
                     opening is not None and opening.when() is None
                 ):

@@ -3,14 +3,49 @@ import asyncio
 import json
 import plistlib
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, patch
 
 import deck
+from layout import prepare, read_layout, write_layout
 from usb_test import inspect_page
 from monitor import Monitor, Ramp, curve
 
 
 class DeckTest(unittest.TestCase):
+    def test_editor_save_and_reload(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'buttons.json'
+            link = ['음악', '▶', 'web', 'https://youtu.be/example', '#223344']
+            write_layout(path, {'홈': [None, link]})
+            for bad in (['x', '!', 'web', 'file:///bad'], ['x', '!', 'page', '없는 메뉴'],
+                        ['x', '!', 'keys', 'BAD'], link[:4] + ['red']):
+                with self.assertRaises(ValueError):
+                    write_layout(path, {'홈': [bad]})
+            pages = read_layout(path)
+            self.assertEqual(prepare(pages), [link[:4]])
+            self.assertEqual(pages['홈'], [None, ['음악', '▶', 'tap', 0, '#223344']])
+
+            async def evaluate(seq, expression):
+                if seq == 1:
+                    self.assertNotIn(link[3], expression)
+                    return True
+                if seq == 2:
+                    stamp = path.stat().st_mtime_ns
+                    write_layout(path, {'홈': [['새 버튼', 'N', 'keys', 'CTRL+N']]})
+                    deck.os.utime(path, ns=(stamp, stamp + 1000000000))
+                    return []
+                if seq == 3:
+                    self.assertIn('새 버튼', expression)
+                    return True
+                raise asyncio.CancelledError
+
+            with patch.object(deck, 'CONFIG', path), patch.object(deck, 'status') as status:
+                with self.assertRaises(asyncio.CancelledError):
+                    asyncio.run(deck.run(evaluate, Mock(), {}, Mock(), 0))
+                status.assert_called_with('USB connected · layout updated')
+
     def test_out_of_order_pages(self):
         def frame(**args):
             return dict(WIRFinalMessageKey=plistlib.dumps(dict(__argument=args)))
@@ -63,13 +98,16 @@ class DeckTest(unittest.TestCase):
         pages = json.loads((deck.ROOT / 'buttons.json').read_text(encoding='utf-8'))
         self.assertEqual(len(pages['홈']), 15)
         for page in pages.values():
-            for label, icon, kind, target in page:
+            for item in page:
+                if not item:
+                    continue
+                label, icon, kind, target = item[:4]
                 if kind == 'page':
                     self.assertIn(target, [*pages, '화면 조절'])
                 elif kind == 'keys':
                     self.assertTrue(deck.codes(target))
                 else:
-                    with patch('os.startfile') as launch:
+                    with patch('os.startfile') as launch, patch.object(Path, 'is_dir', return_value=True):
                         deck.action(kind, target)
                         launch.assert_called_once()
 

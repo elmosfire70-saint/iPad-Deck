@@ -23,6 +23,7 @@
     'small{color:#70ebce;font-size:2.3vh}section{flex-wrap:wrap;align-content:flex-start;margin-top:1vh}',
     'section>button{width:19%;height:27vh;margin:.5%;background:linear-gradient(145deg,#223248,#172130)}',
     'strong{display:block;color:#91bcff;font-size:7vh;margin-bottom:1.6vh}',
+    'section>button span,section>button strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     'button.media strong{color:#77e5ca}button.page strong{color:#ffd08d}',
     'article{width:100%;height:37vh;background:#182334;border-radius:20px;margin:2vh 0;padding:3vw;justify-content:space-between}',
     'article button{height:11vh;min-width:8vw;font-size:4vh}article button:last-child{font-size:2.7vh;padding:1vw}',
@@ -66,6 +67,7 @@
   }
   function page(name) {
     active = name;
+    window.deckPage = name;
     title.textContent = name === '홈' ? 'iPad Deck' : name;
     area.innerHTML = '';
     if (name === '화면 조절') {
@@ -75,8 +77,15 @@
     }
     pages[name].forEach(function (item, i) {
       var b = el(area, 'button');
+      if (!item) { b.disabled = true; b.style.visibility = 'hidden'; return; }
       b.className = item[2] === 'page' ? 'page' : name === '홈' && i >= 5 ? 'media' : '';
-      el(b, 'strong', item[1]);
+      var icon = el(b, 'strong', item[1]);
+      if (item[4]) {
+        var rgb = parseInt(item[4].slice(1), 16);
+        b.style.background = item[4];
+        b.style.color = icon.style.color = ((rgb >> 16)*299 + ((rgb >> 8)&255)*587 +
+          (rgb&255)*114 > 150000) ? '#101722' : 'white';
+      }
       el(b, 'span', item[0]);
       click(b, function () {
         if (item[2] === 'page') page(item[3]);
@@ -97,6 +106,6 @@
   window.deckTimer = setInterval(function () {
     if (Date.now()-last > 3000) { queue = []; status.textContent = 'USB 끊김'; }
   }, 1000);
-  page('홈');
+  page(Object.prototype.hasOwnProperty.call(pages, window.deckPage) ? window.deckPage : '홈');
   return true;
 })
